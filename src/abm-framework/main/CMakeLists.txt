@@ -1,4 +1,4 @@
-set(TARGET_NAME abm-sim)
+set(TARGET_NAME abm-cli)
 
 add_executable(${TARGET_NAME} main.cpp)
 
