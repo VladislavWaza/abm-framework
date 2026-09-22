@@ -20,6 +20,6 @@ public:
 
   /// Приоритет внутри фазы.
   virtual int priority() const = 0;
-};
+}; // class System
 
 } // namespace abm::sim

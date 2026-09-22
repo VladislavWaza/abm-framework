@@ -34,24 +34,7 @@ endif()
 if(WITH_TESTS)
   enable_testing()
 
-  FetchContent_Declare(
-    googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG v1.15.2
-  )
-
-  set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
-  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-  FetchContent_MakeAvailable(googletest)
-
-  # Third-party code must not fail the build under the global -Werror.
-  if(NOT MSVC)
-    foreach(_target gtest gtest_main)
-      if(TARGET ${_target})
-        target_compile_options(${_target} PRIVATE -Wno-error)
-      endif()
-    endforeach()
-  endif()
+  find_package(GTest CONFIG REQUIRED)
 
   add_subdirectory(test)
 endif()
