@@ -33,8 +33,6 @@ namespace abm::core
 template<>
 struct Traits<ProbeParams>
 {
-  static constexpr std::string_view name = "probe_params";
-
   static void reflect()
   {
     using namespace entt::literals;
@@ -50,9 +48,10 @@ struct Traits<ProbeParams>
 namespace
 {
 
+/// @brief Отражённый тип регистрирует мета-поля с доступом на чтение и запись
 TEST(Reflection, ReflectedRegistersMetaFieldsWithReadWriteAccess)
 {
-  const abm::core::ComponentDescriptor descriptor = abm::core::reflected<abm::components::BassParams>();
+  const auto& descriptor = abm::core::reflected<abm::components::BassParams>();
 
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
   const entt::meta_data q = entt::resolve<abm::components::BassParams>().data("q"_hs);
@@ -65,26 +64,26 @@ TEST(Reflection, ReflectedRegistersMetaFieldsWithReadWriteAccess)
   EXPECT_TRUE(abm::core::canRead(q));
 
   EXPECT_EQ(entt::type_hash<abm::components::BassParams>::value(), descriptor.id);
-  EXPECT_EQ(std::string_view{"bass_params"}, descriptor.name);
   EXPECT_TRUE(descriptor.reflect != nullptr);
   EXPECT_TRUE(descriptor.emplace != nullptr);
 }
 
+/// @brief Повторная рефлексия того же типа не меняет его дескриптор и регистрацию полей.
 TEST(Reflection, ReflectedIsIdempotent)
 {
-  const abm::core::ComponentDescriptor first = abm::core::reflected<abm::components::BassParams>();
+  const auto& first = abm::core::reflected<abm::components::BassParams>();
 
   first.reflect();
 
-  const abm::core::ComponentDescriptor second = abm::core::reflected<abm::components::BassParams>();
+  const auto& second = abm::core::reflected<abm::components::BassParams>();
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
 
   ASSERT_TRUE(p);
   EXPECT_TRUE(abm::core::canWrite(p));
   EXPECT_EQ(first.id, second.id);
-  EXPECT_EQ(first.name, second.name);
 }
 
+/// @brief Поле без свойства доступа доступно только на чтение.
 TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
 {
   static_cast<void>(abm::core::reflected<abm::components::State>());
@@ -96,6 +95,7 @@ TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
   EXPECT_TRUE(abm::core::canRead(adopted));
 }
 
+/// @brief Поле с доступом write не читается, поле read_only не пишется.
 TEST(Reflection, FieldAccessWriteIsNotReadable)
 {
   static_cast<void>(abm::core::reflected<ProbeParams>());
@@ -111,6 +111,7 @@ TEST(Reflection, FieldAccessWriteIsNotReadable)
   EXPECT_TRUE(abm::core::canRead(readOnly));
 }
 
+/// @brief Тип без рефлексии не виден в реестре EnTT.
 TEST(Reflection, ComponentWithoutReflectionIsInvisible)
 {
   const entt::meta_type neverReflected = entt::resolve<NeverReflected>();
@@ -125,6 +126,7 @@ TEST(Reflection, ComponentWithoutReflectionIsInvisible)
   EXPECT_EQ(0u, registered);
 }
 
+/// @brief Значение, записанное через metaSet, читается обратно через metaGet.
 TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
 {
   static_cast<void>(abm::core::reflected<abm::components::BassParams>());
@@ -139,6 +141,7 @@ TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
   EXPECT_DOUBLE_EQ(0.05, params.q);
 }
 
+/// @brief metaGet и metaSet отвергают незарегистрированное поле.
 TEST(Reflection, MetaGetAndMetaSetRejectUnknownField)
 {
   static_cast<void>(abm::core::reflected<abm::components::BassParams>());
@@ -151,6 +154,7 @@ TEST(Reflection, MetaGetAndMetaSetRejectUnknownField)
   EXPECT_DOUBLE_EQ(0.01, params.p);
 }
 
+/// @brief emplace через дескриптор добавляет сущности компонент со значением по умолчанию.
 TEST(Reflection, DescriptorEmplaceInsertsValueInitializedComponent)
 {
   abm::core::registry reg;

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #include <entt/entt.hpp>
 
 #include "core/entity.h"
@@ -20,7 +18,7 @@ enum class FieldAccess
 /// Ключ свойства «право поля» в мете: единственное место, знающее имя свойства.
 inline constexpr entt::id_type ACCESS_PROP = entt::hashed_string::value("access");
 
-/// Описание компонента T для мета-механизмов: имя в конфиге и регистрация полей с правами.
+/// Описание компонента T для мета-механизмов: регистрация его полей с правами.
 /// Специализируется в заголовке самого компонента; компонент без специализации для
 /// мета-механизмов не существует.
 template<typename T>
@@ -28,14 +26,13 @@ struct Traits
 {
   static_assert(sizeof(T) == 0,
                 "У компонента нет специализации abm::core::Traits<T>. Если он нужен конфигу или "
-                "статистике, опишите его в заголовке компонента: name и reflect().");
+                "статистике, опишите его в заголовке компонента: reflect().");
 }; // struct Traits
 
 /// Дескриптор компонента: чем он виден мета-механизмам и как его вставить в реестр.
 struct ComponentDescriptor
 {
   entt::id_type id;                   ///< Идентификатор типа компонента.
-  std::string_view name;              ///< Имя компонента в конфиге.
   void (*reflect)();                  ///< Регистрация мета-полей с правами.
   void (*emplace)(registry&, entity); ///< Вставка компонента в реестр для сущности.
 }; // struct ComponentDescriptor
@@ -55,7 +52,6 @@ template<typename T>
 
   return ComponentDescriptor{
     .id = entt::type_hash<T>::value(),
-    .name = Traits<T>::name,
     .reflect = &Traits<T>::reflect,
     .emplace = [](registry& reg, const entity e) { reg.emplace<T>(e); },
   };
@@ -90,7 +86,7 @@ template<typename T>
 }
 
 /// Записать поле компонента, взятого средствами меты.
-/// @param component Компонент как meta_any (неконстантный).
+/// @param component Компонент как meta_any
 /// @param field Идентификатор поля.
 /// @param value Значение для записи.
 /// @return true, если поле найдено и значение совместимо с его типом.

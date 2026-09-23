@@ -20,8 +20,6 @@ namespace abm::core
 template<>
 struct Traits<abm::components::State>
 {
-  static constexpr std::string_view name = "state";
-
   static void reflect()
   {
     using namespace entt::literals;

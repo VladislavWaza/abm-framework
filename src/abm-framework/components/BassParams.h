@@ -21,8 +21,6 @@ namespace abm::core
 template<>
 struct Traits<abm::components::BassParams>
 {
-  static constexpr std::string_view name = "bass_params";
-
   static void reflect()
   {
     using namespace entt::literals;
