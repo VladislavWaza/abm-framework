@@ -1,0 +1,2 @@
+model: {type: bass
+agents: {count: 1000}
