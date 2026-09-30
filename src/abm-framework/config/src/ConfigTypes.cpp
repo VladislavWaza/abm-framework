@@ -1,5 +1,7 @@
 #include "config/ConfigTypes.h"
 
+#include <cmath>
+#include <limits>
 #include <utility>
 
 namespace abm::config
@@ -54,15 +56,58 @@ const std::map<std::string, Value>& Value::asMap() const
   return std::get<std::map<std::string, Value>>(m_storage);
 }
 
-bool LoadResult::hasErrors() const
+std::optional<bool> Value::toBoolean() const
 {
-  for(const abm::common::Message& message : messages)
+  if(type() == Type::Boolean)
+    return asBoolean();
+
+  if(type() == Type::Integer && (asInteger() == 0 || asInteger() == 1))
+    return asInteger() == 1;
+
+  if(type() == Type::Real && (asReal() == 0.0 || asReal() == 1.0))
+    return asReal() == 1.0;
+
+  return std::nullopt;
+}
+
+std::optional<std::int64_t> Value::toInteger() const
+{
+  if(type() == Type::Integer)
+    return asInteger();
+
+  if(type() != Type::Real)
+    return std::nullopt;
+
+  const double value = asReal();
+
+  if(!std::isfinite(value) || value < static_cast<double>(std::numeric_limits<std::int64_t>::min()) ||
+     value >= static_cast<double>(std::numeric_limits<std::int64_t>::max()))
   {
-    if(message.level == abm::common::LogLevel::Error)
-      return true;
+    return std::nullopt;
   }
 
-  return false;
+  return static_cast<std::int64_t>(value);
+}
+
+std::optional<double> Value::toReal() const
+{
+  if(type() == Type::Integer)
+    return static_cast<double>(asInteger());
+
+  if(type() == Type::Real)
+    return asReal();
+
+  return std::nullopt;
+}
+
+bool Value::isFractional() const
+{
+  return type() == Type::Real && asReal() != std::trunc(asReal());
+}
+
+bool LoadResult::hasErrors() const
+{
+  return abm::common::hasErrors(messages);
 }
 
 } // namespace abm::config
