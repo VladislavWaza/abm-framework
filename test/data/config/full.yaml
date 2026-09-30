@@ -1,0 +1,26 @@
+# Модель Басса: p — внешнее влияние, q — внутреннее.
+model:
+  type: bass
+  params:
+    p: 0.03     # число без кавычек — константа
+    q: 0.38
+
+agents:
+  count: 10000
+
+time:
+  steps: 200
+
+seed: 42
+
+output:
+  format: csv
+  path: out/bass.csv
+
+metrics:
+  - name: adopted
+    type: count
+    params: {field: adopted}
+  - name: fraction
+    type: share
+    params: {field: adopted}

@@ -1,0 +1,11 @@
+model:
+  type: bass
+  params:
+    p: 0.03
+    q: 0.38
+
+agents:
+  count: 1000
+
+time:
+  steps: 100
