@@ -56,13 +56,7 @@ const std::map<std::string, Value>& Value::asMap() const
 
 bool LoadResult::hasErrors() const
 {
-  for(const abm::common::Message& message : messages)
-  {
-    if(message.level == abm::common::LogLevel::Error)
-      return true;
-  }
-
-  return false;
+  return abm::common::hasErrors(messages);
 }
 
 } // namespace abm::config

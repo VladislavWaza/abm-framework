@@ -1,0 +1,56 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "common/Log.h"
+#include "core/Reflection.h"
+#include "plan/Descriptors.h"
+
+namespace abm::plan
+{
+
+/// Параметр модели, разрешённый в поле компонента.
+struct Binding
+{
+  entt::id_type component; ///< Тип компонента, которому принадлежит поле.
+  entt::id_type field;     ///< Имя поля в мете компонента.
+  entt::meta_any value;    ///< Значение точного типа поля.
+}; // struct Binding
+
+/// Метрика, разрешённая в поле компонента.
+struct MetricBinding
+{
+  std::string column;       ///< Имя колонки в выводе.
+  std::string aggregation;  ///< Имя агрегации.
+  entt::id_type component;  ///< Тип компонента, которому принадлежит поле.
+  entt::id_type field;      ///< Имя поля в мете компонента.
+}; // struct MetricBinding
+
+/// Что нужно построить и выполнить для этой симуляции.
+struct BuildPlan
+{
+  std::int64_t agentCount{};                              ///< Число агентов.
+  std::int64_t steps{};                                   ///< Число шагов.
+  std::vector<abm::core::ComponentDescriptor> components; ///< Компоненты к вставке.
+  std::vector<SystemDescriptor> systems;                  ///< Системы в порядке выполнения.
+  std::vector<entt::id_type> buffered;                    ///< Компоненты с двойным буфером.
+  std::vector<Binding> bindings;                          ///< Значения параметров по полям.
+  std::vector<MetricBinding> metrics;                     ///< Метрики вывода.
+}; // struct BuildPlan
+
+/// Итог планирования.
+struct PlanResult
+{
+  std::optional<BuildPlan> plan;              ///< Заполнен только при отсутствии ошибок.
+  std::vector<abm::common::Message> messages; ///< Сообщения в порядке обхода.
+
+  /// Есть ли среди сообщений ошибка.
+  bool hasErrors() const;
+}; // struct PlanResult
+
+} // namespace abm::plan
