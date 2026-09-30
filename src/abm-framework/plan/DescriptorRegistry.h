@@ -10,7 +10,7 @@ namespace abm::plan
 {
 
 /// Имя модели → её дескриптор.
-class DescriptorRegistry
+class DescriptorRegistry // TODO ABM_6
 {
 public:
   /// Зарегистрировать дескриптор модели под именем.

@@ -18,7 +18,7 @@ bool AggregationRegistry::contains(const std::string_view name) const
 void registerBuiltinAggregations(AggregationRegistry& registry)
 {
   registry.registerAggregation("count");
-  registry.registerAggregation("share");
+  registry.registerAggregation("mean");
   registry.registerAggregation("sum");
 }
 

@@ -51,6 +51,14 @@ public:
   const std::vector<Value>& asList() const;
   const std::map<std::string, Value>& asMap() const;
 
+  // Приведение значения к другому виду; пусто, если привести нельзя.
+  std::optional<bool> toBoolean() const;
+  std::optional<std::int64_t> toInteger() const;
+  std::optional<double> toReal() const;
+
+  /// Есть ли у вещественного значения ненулевая дробная часть.
+  bool isFractional() const;
+
 private:
   Storage m_storage; ///< Что за значение.
 }; // class Value

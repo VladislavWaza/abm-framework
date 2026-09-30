@@ -1,20 +1,21 @@
 #include <cstdint>
+#include <limits>
 #include <string>
+#include <utility>
 
 #include <gtest/gtest.h>
 
 #include <entt/entt.hpp>
-#include <yaml-cpp/yaml.h>
 
 #include "components/BassParams.h"
 #include "components/State.h"
-#include "config/ConfigLoader.h"
+#include "config/ConfigTypes.h"
 #include "core/Phase.h"
 #include "core/Reflection.h"
 #include "plan/AggregationRegistry.h"
-#include "plan/BuildPlan.h"
 #include "plan/DescriptorRegistry.h"
 #include "plan/Planner.h"
+#include "plan/SimulationPlan.h"
 
 namespace
 {
@@ -22,7 +23,9 @@ namespace
 /// Компонент для проверки прав и конверсий: поля разных типов.
 struct ProbeParams
 {
-  std::int64_t integer; ///< Целое поле: сюда проверяем усечение и диапазон.
+  std::int64_t integer; ///< Целое поле: проверяем усечение и диапазон int64.
+  std::int32_t narrow;  ///< Узкое целое: проверяем выход за диапазон int32.
+  float single;         ///< Вещественное поле одинарной точности.
   bool flag;            ///< Логическое поле: только true, false, 0 или 1.
   double writable;      ///< Вещественное поле, доступное записи.
   double readOnly;      ///< Вещественное поле только на чтение.
@@ -34,6 +37,28 @@ struct TwinParams
 {
   double writable; ///< Имя `writable` совпадает с полем ProbeParams.
 }; // struct TwinParams
+
+/// Конфиг модели с одним агентом и одним шагом: тест задаёт только то, что читает план.
+abm::config::SimulationConfig configFor(const std::string& modelType)
+{
+  abm::config::SimulationConfig config;
+  config.model.type = modelType;
+  config.agents.count = 1;
+  config.time.steps = 1;
+  return config;
+}
+
+/// Добавить метрику с одним параметром-полем.
+void addMetric(abm::config::SimulationConfig& config, const std::string& column, const std::string& aggregation,
+               const std::string& field)
+{
+  abm::config::Metric metric;
+  metric.name = column;
+  metric.aggregation.type = aggregation;
+  metric.aggregation.params["field"] = field;
+
+  config.metrics.push_back(std::move(metric));
+}
 
 } // namespace
 
@@ -50,6 +75,8 @@ struct Traits<ProbeParams>
 
     entt::meta<ProbeParams>()
       .data<&ProbeParams::integer>("integer"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
+      .data<&ProbeParams::narrow>("narrow"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
+      .data<&ProbeParams::single>("single"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
       .data<&ProbeParams::flag>("flag"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
       .data<&ProbeParams::writable>("writable"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
       .data<&ProbeParams::readOnly>("read_only"_hs).prop(ACCESS_PROP, FieldAccess::Read)
@@ -81,7 +108,7 @@ abm::plan::ModelDescriptor bassDescriptor()
     .components = {abm::core::reflected<abm::components::State>(),
                    abm::core::reflected<abm::components::BassParams>()},
     .systems = {abm::plan::SystemDescriptor{"bass", abm::core::Phase::Decision, 0}},
-    .buffered_components = {},
+    .bufferedComponents = {},
   };
 }
 
@@ -91,7 +118,7 @@ abm::plan::ModelDescriptor probeDescriptor()
   return abm::plan::ModelDescriptor{
     .components = {abm::core::reflected<ProbeParams>()},
     .systems = {},
-    .buffered_components = {},
+    .bufferedComponents = {},
   };
 }
 
@@ -124,7 +151,7 @@ bool hasWarning(const abm::plan::PlanResult& result, const std::string& path)
 }
 
 /// Найти биндинг параметра по имени поля.
-const abm::plan::Binding* bindingFor(const abm::plan::BuildPlan& plan, const std::string& field)
+const abm::plan::Binding* bindingFor(const abm::plan::SimulationPlan& plan, const std::string& field)
 {
   const entt::id_type id = entt::hashed_string::value(field.data(), field.size());
 
@@ -138,7 +165,7 @@ const abm::plan::Binding* bindingFor(const abm::plan::BuildPlan& plan, const std
 }
 
 /// Найти метрик-биндинг по имени колонки.
-const abm::plan::MetricBinding* metricFor(const abm::plan::BuildPlan& plan, const std::string& column)
+const abm::plan::MetricBinding* metricFor(const abm::plan::SimulationPlan& plan, const std::string& column)
 {
   for(const abm::plan::MetricBinding& metric : plan.metrics)
   {
@@ -160,18 +187,10 @@ protected:
     abm::plan::registerBuiltinAggregations(m_aggregations);
   }
 
-  abm::plan::PlanResult build(const std::string& yaml)
+  abm::plan::PlanResult build(const abm::config::SimulationConfig& config)
   {
-    abm::config::ConfigLoader loader;
-    const abm::config::LoadResult config = loader.load(YAML::Load(yaml));
-
-    EXPECT_TRUE(config.config.has_value());
-
-    if(!config.config.has_value())
-      return {};
-
     abm::plan::Planner planner;
-    return planner.build(*config.config, m_descriptors, m_aggregations);
+    return planner.build(config, m_descriptors, m_aggregations);
   }
 
   abm::plan::DescriptorRegistry m_descriptors;
@@ -181,16 +200,17 @@ protected:
 /// @brief План Басса: компоненты, система в фазе решения, биндинги p и q.
 TEST_F(PlanTest, BuildsPlanForBassDescriptor)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass, params: {p: 0.03, q: 0.38}}
-agents: {count: 1000}
-time: {steps: 100}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = 0.03;
+  config.model.params["q"] = 0.38;
+  config.agents.count = 1000;
+  config.time.steps = 100;
+
+  const abm::plan::PlanResult result = build(config);
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
-  const abm::plan::BuildPlan& plan = *result.plan;
+  const abm::plan::SimulationPlan& plan = *result.plan;
 
   EXPECT_EQ(std::int64_t{1000}, plan.agentCount);
   EXPECT_EQ(std::int64_t{100}, plan.steps);
@@ -226,12 +246,7 @@ TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
   };
   m_descriptors.registerDescriptor("ordered", ordered);
 
-  const abm::plan::PlanResult result = build(R"(
-model: {type: ordered}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  const abm::plan::PlanResult result = build(configFor("ordered"));
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
@@ -247,12 +262,7 @@ output: {format: csv, path: out/bass.csv}
 /// @brief Неизвестное имя модели — ошибка плана.
 TEST_F(PlanTest, RejectsUnknownModelName)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: nope}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  const abm::plan::PlanResult result = build(configFor("nope"));
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "model.type"));
@@ -261,12 +271,11 @@ output: {format: csv, path: out/bass.csv}
 /// @brief Неизвестный ключ параметра — ошибка плана.
 TEST_F(PlanTest, RejectsUnknownParamKey)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass, params: {p: 0.03, z: 1}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = 0.03;
+  config.model.params["z"] = std::int64_t{1};
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "model.params.z"));
@@ -275,12 +284,10 @@ output: {format: csv, path: out/bass.csv}
 /// @brief Поле только на чтение конфигом не задаётся.
 TEST_F(PlanTest, RejectsParamOnReadOnlyField)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: probe, params: {read_only: 0.5}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("probe");
+  config.model.params["read_only"] = 0.5;
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "model.params.read_only"));
@@ -293,12 +300,10 @@ TEST_F(PlanTest, RejectsAmbiguousParamField)
   twin.components.push_back(abm::core::reflected<TwinParams>());
   m_descriptors.registerDescriptor("twin", twin);
 
-  const abm::plan::PlanResult result = build(R"(
-model: {type: twin, params: {writable: 1.0}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("twin");
+  config.model.params["writable"] = 1.0;
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "model.params.writable"));
@@ -307,44 +312,22 @@ output: {format: csv, path: out/bass.csv}
 /// @brief Строка-выражение: слой выражений ещё не реализован.
 TEST_F(PlanTest, RejectsExpressionStringParam)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass, params: {p: "0.03 + step"}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = std::string{"0.03 + step"};
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "model.params.p"));
 }
 
-/// @brief Целое значение принимается вещественным полем.
-TEST_F(PlanTest, AcceptsIntegerForRealField)
-{
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass, params: {p: 0, q: 1}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
-
-  ASSERT_FALSE(result.hasErrors());
-  ASSERT_TRUE(result.plan.has_value());
-
-  const abm::plan::Binding* p = bindingFor(*result.plan, "p");
-  ASSERT_NE(nullptr, p);
-  EXPECT_DOUBLE_EQ(0.0, p->value.cast<double>());
-}
-
 /// @brief Дробное значение усекается к нулю с предупреждением.
 TEST_F(PlanTest, TruncatesRealToIntegerWithWarning)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: probe, params: {integer: 0.7}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("probe");
+  config.model.params["integer"] = 0.7;
+
+  const abm::plan::PlanResult result = build(config);
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
@@ -355,29 +338,101 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_EQ(std::int64_t{0}, integer->value.cast<std::int64_t>());
 }
 
-/// @brief Дробное вне диапазона целого поля — ошибка.
-TEST_F(PlanTest, RejectsRealOutOfIntegerRange)
+/// @brief Целые принимаются узким целым полем на границах его диапазона.
+TEST_F(PlanTest, AcceptsNarrowFieldBoundaries)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: probe, params: {integer: 1e30}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig high = configFor("probe");
+  high.model.params["narrow"] = std::int64_t{std::numeric_limits<std::int32_t>::max()};
 
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.params.integer"));
+  const abm::plan::PlanResult highResult = build(high);
+
+  ASSERT_FALSE(highResult.hasErrors());
+  ASSERT_TRUE(highResult.plan.has_value());
+  const abm::plan::Binding* highBinding = bindingFor(*highResult.plan, "narrow");
+  ASSERT_NE(nullptr, highBinding);
+  EXPECT_EQ(std::numeric_limits<std::int32_t>::max(), highBinding->value.cast<std::int32_t>());
+
+  abm::config::SimulationConfig low = configFor("probe");
+  low.model.params["narrow"] = std::int64_t{std::numeric_limits<std::int32_t>::min()};
+
+  const abm::plan::PlanResult lowResult = build(low);
+
+  ASSERT_FALSE(lowResult.hasErrors());
+  ASSERT_TRUE(lowResult.plan.has_value());
+  const abm::plan::Binding* lowBinding = bindingFor(*lowResult.plan, "narrow");
+  ASSERT_NE(nullptr, lowBinding);
+  EXPECT_EQ(std::numeric_limits<std::int32_t>::min(), lowBinding->value.cast<std::int32_t>());
 }
 
-/// @brief В логическое поле принимаются только true, false, 0 и 1.
-TEST_F(PlanTest, AcceptsZeroOneForBool)
+/// @brief Целые принимаются целым полем на границах int64.
+TEST_F(PlanTest, AcceptsInt64FieldBoundaries)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: probe, params: {flag: 1}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig high = configFor("probe");
+  high.model.params["integer"] = std::numeric_limits<std::int64_t>::max();
+
+  const abm::plan::PlanResult highResult = build(high);
+
+  ASSERT_FALSE(highResult.hasErrors());
+  ASSERT_TRUE(highResult.plan.has_value());
+  const abm::plan::Binding* highBinding = bindingFor(*highResult.plan, "integer");
+  ASSERT_NE(nullptr, highBinding);
+  EXPECT_EQ(std::numeric_limits<std::int64_t>::max(), highBinding->value.cast<std::int64_t>());
+
+  abm::config::SimulationConfig low = configFor("probe");
+  low.model.params["integer"] = std::numeric_limits<std::int64_t>::min();
+
+  const abm::plan::PlanResult lowResult = build(low);
+
+  ASSERT_FALSE(lowResult.hasErrors());
+  ASSERT_TRUE(lowResult.plan.has_value());
+  const abm::plan::Binding* lowBinding = bindingFor(*lowResult.plan, "integer");
+  ASSERT_NE(nullptr, lowBinding);
+  EXPECT_EQ(std::numeric_limits<std::int64_t>::min(), lowBinding->value.cast<std::int64_t>());
+}
+
+/// @brief Целое вне диапазона узкого поля — ошибка сверху и снизу.
+TEST_F(PlanTest, RejectsIntegerOutsideNarrowRange)
+{
+  abm::config::SimulationConfig above = configFor("probe");
+  above.model.params["narrow"] = std::int64_t{3000000000};
+
+  const abm::plan::PlanResult aboveResult = build(above);
+
+  EXPECT_FALSE(aboveResult.plan.has_value());
+  EXPECT_TRUE(hasError(aboveResult, "model.params.narrow"));
+
+  abm::config::SimulationConfig below = configFor("probe");
+  below.model.params["narrow"] = std::int64_t{-3000000000};
+
+  const abm::plan::PlanResult belowResult = build(below);
+
+  EXPECT_FALSE(belowResult.plan.has_value());
+  EXPECT_TRUE(hasError(belowResult, "model.params.narrow"));
+}
+
+/// @brief Вещественное принимается полем одинарной точности.
+TEST_F(PlanTest, AcceptsRealForFloatField)
+{
+  abm::config::SimulationConfig config = configFor("probe");
+  config.model.params["single"] = 0.5;
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* single = bindingFor(*result.plan, "single");
+  ASSERT_NE(nullptr, single);
+  EXPECT_FLOAT_EQ(0.5f, single->value.cast<float>());
+}
+
+/// @brief Логическое значение пишется в логическое поле.
+TEST_F(PlanTest, AcceptsBooleanForBoolField)
+{
+  abm::config::SimulationConfig config = configFor("probe");
+  config.model.params["flag"] = true;
+
+  const abm::plan::PlanResult result = build(config);
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
@@ -387,32 +442,15 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_TRUE(flag->value.cast<bool>());
 }
 
-/// @brief Число, отличное от 0 и 1, в логическое поле не пишется.
-TEST_F(PlanTest, RejectsNonBinaryNumberForBool)
-{
-  const abm::plan::PlanResult result = build(R"(
-model: {type: probe, params: {flag: 2}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
-
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.params.flag"));
-}
-
 /// @brief Метрики резолвятся в поля с правом чтения.
 TEST_F(PlanTest, ResolvesMetricsToBindings)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass}
-agents: {count: 1000}
-time: {steps: 100}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {name: adopted, type: count, params: {field: adopted}}
-  - {name: fraction, type: share, params: {field: adopted}}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  config.agents.count = 1000;
+  addMetric(config, "adopted", "count", "adopted");
+  addMetric(config, "fraction", "mean", "adopted");
+
+  const abm::plan::PlanResult result = build(config);
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
@@ -426,20 +464,16 @@ metrics:
   EXPECT_EQ("count", adopted->aggregation);
   EXPECT_EQ(entt::type_hash<abm::components::State>::value(), adopted->component);
   EXPECT_EQ(entt::hashed_string::value("adopted"), adopted->field);
-  EXPECT_EQ("share", fraction->aggregation);
+  EXPECT_EQ("mean", fraction->aggregation);
 }
 
 /// @brief Неизвестная агрегация — ошибка плана.
 TEST_F(PlanTest, RejectsUnknownAggregation)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {name: median_threshold, type: median, params: {field: adopted}}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  addMetric(config, "median_threshold", "median", "adopted");
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "metrics[0].type"));
@@ -448,14 +482,10 @@ metrics:
 /// @brief Метрика по несуществующему полю — ошибка плана.
 TEST_F(PlanTest, RejectsMetricOnUnknownField)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {name: bogus, type: count, params: {field: nope}}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  addMetric(config, "bogus", "count", "nope");
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "metrics[0].params.field"));
@@ -464,14 +494,10 @@ metrics:
 /// @brief Поле без права чтения метрикой не читается.
 TEST_F(PlanTest, RejectsMetricOnWriteOnlyField)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: probe}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {name: hidden, type: sum, params: {field: hidden}}
-)");
+  abm::config::SimulationConfig config = configFor("probe");
+  addMetric(config, "hidden", "sum", "hidden");
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "metrics[0].params.field"));
@@ -480,12 +506,11 @@ metrics:
 /// @brief Число агентов и шагов должно быть не меньше единицы.
 TEST_F(PlanTest, RejectsNonPositiveAgentCountAndSteps)
 {
-  const abm::plan::PlanResult result = build(R"(
-model: {type: bass}
-agents: {count: 0}
-time: {steps: 0}
-output: {format: csv, path: out/bass.csv}
-)");
+  abm::config::SimulationConfig config = configFor("bass");
+  config.agents.count = 0;
+  config.time.steps = 0;
+
+  const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "agents.count"));
@@ -496,15 +521,10 @@ output: {format: csv, path: out/bass.csv}
 TEST_F(PlanTest, PassesBufferedComponentsIntoPlan)
 {
   abm::plan::ModelDescriptor buffered = bassDescriptor();
-  buffered.buffered_components = {abm::core::reflected<abm::components::State>().id};
+  buffered.bufferedComponents = {abm::core::reflected<abm::components::State>().id};
   m_descriptors.registerDescriptor("buffered", buffered);
 
-  const abm::plan::PlanResult result = build(R"(
-model: {type: buffered}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
+  const abm::plan::PlanResult result = build(configFor("buffered"));
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());

@@ -32,7 +32,7 @@ struct MetricBinding
 }; // struct MetricBinding
 
 /// Что нужно построить и выполнить для этой симуляции.
-struct BuildPlan
+struct SimulationPlan
 {
   std::int64_t agentCount{};                              ///< Число агентов.
   std::int64_t steps{};                                   ///< Число шагов.
@@ -41,12 +41,12 @@ struct BuildPlan
   std::vector<entt::id_type> buffered;                    ///< Компоненты с двойным буфером.
   std::vector<Binding> bindings;                          ///< Значения параметров по полям.
   std::vector<MetricBinding> metrics;                     ///< Метрики вывода.
-}; // struct BuildPlan
+}; // struct SimulationPlan
 
 /// Итог планирования.
 struct PlanResult
 {
-  std::optional<BuildPlan> plan;              ///< Заполнен только при отсутствии ошибок.
+  std::optional<SimulationPlan> plan;         ///< Заполнен только при отсутствии ошибок.
   std::vector<abm::common::Message> messages; ///< Сообщения в порядке обхода.
 
   /// Есть ли среди сообщений ошибка.
