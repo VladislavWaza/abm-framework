@@ -12,7 +12,12 @@ target_link_libraries(config_test PRIVATE abm-framework GTest::gtest_main)
 
 target_compile_definitions(config_test PRIVATE ABM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/config")
 
+add_executable(plan_test plan_test.cpp)
+
+target_link_libraries(plan_test PRIVATE abm-framework GTest::gtest_main)
+
 include(GoogleTest)
 gtest_discover_tests(ecs_core_test)
 gtest_discover_tests(reflection_test)
 gtest_discover_tests(config_test)
+gtest_discover_tests(plan_test)
