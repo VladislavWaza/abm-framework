@@ -17,7 +17,7 @@ output:
   format: csv
   path: out/bass.csv
 
-statistics:
+metrics:
   - name: adopted
     type: count
     params: {field: adopted}
