@@ -5,13 +5,8 @@ target_include_directories(abm-register PUBLIC ${ABM_FRAMEWORK_INCLUDE_DIR})
 target_link_libraries(abm-register PUBLIC abm-core)
 
 set(TARGET_NAME abm-cli)
-
 add_executable(${TARGET_NAME} main.cpp)
-
-target_link_libraries(${TARGET_NAME}
-  PRIVATE
-    abm-register
-)
+target_link_libraries(abm-cli PRIVATE abm-framework)
 
 set_target_properties(${TARGET_NAME} PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin

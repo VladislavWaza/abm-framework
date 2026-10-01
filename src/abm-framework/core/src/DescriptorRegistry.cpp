@@ -5,7 +5,7 @@
 namespace abm::core
 {
 
-void DescriptorRegistry::registerDescriptor(std::string name, ModelDescriptor model)
+void DescriptorRegistry::registerModelDescriptor(std::string name, ModelDescriptor model)
 {
   for(const ComponentDescriptor& component : model.components)
     component.reflect();
@@ -13,7 +13,7 @@ void DescriptorRegistry::registerDescriptor(std::string name, ModelDescriptor mo
   m_models.insert_or_assign(std::move(name), std::move(model));
 }
 
-const ModelDescriptor* DescriptorRegistry::get(const std::string_view name) const
+const ModelDescriptor* DescriptorRegistry::getModelDescriptor(const std::string_view name) const
 {
   const auto found = m_models.find(std::string{name});
 

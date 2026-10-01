@@ -23,9 +23,9 @@ class Planner
 public:
   /// Собрать план симуляции.
   /// @param config Разобранный конфиг.
-  /// @param descriptors Дескрипторы моделей и агрегации.
+  /// @param descriptorsRegistry Реестр дескрипторов.
   /// @return План (только при отсутствии ошибок) и сообщения планирования.
-  PlanResult build(const abm::config::SimulationConfig& config, const abm::core::DescriptorRegistry& descriptors);
+  PlanResult build(const abm::config::SimulationConfig& config, const abm::core::DescriptorRegistry& descriptorsRegistry);
 
 private:
   /// Поле компонента, найденное по имени.
@@ -73,19 +73,19 @@ private:
   /// @param metric Метрика из конфига.
   /// @param index Позиция метрики в списке — для пути в сообщениях.
   /// @param components Компоненты модели — область видимости имени поля.
-  /// @param descriptors Известные агрегации.
+  /// @param descriptorsRegistry Реестр дескрипторов.
   /// @return Биндинг или nullopt, если метрика не разрешилась (сообщение добавлено).
   std::optional<MetricBinding> resolveMetric(const abm::config::Metric& metric, std::size_t index,
                                              const std::vector<abm::core::ComponentDescriptor>& components,
-                                             const abm::core::DescriptorRegistry& descriptors);
+                                             const abm::core::DescriptorRegistry& descriptorsRegistry);
 
   /// Дополнить план составом модели и её биндингами.
   /// @param config Разобранный конфиг — источник параметров и метрик.
   /// @param model Дескриптор выбранной модели.
-  /// @param descriptors Известные агрегации.
+  /// @param descriptorsRegistry Реестр дескрипторов.
   /// @param plan[out] План, который дополняется.
   void applyModelToPlan(const abm::config::SimulationConfig& config, const abm::core::ModelDescriptor& model,
-                        const abm::core::DescriptorRegistry& descriptors, SimulationPlan& plan);
+                        const abm::core::DescriptorRegistry& descriptorsRegistry, SimulationPlan& plan);
 
   std::vector<abm::common::Message> m_messages; ///< Сообщения текущего планирования.
 }; // class Planner

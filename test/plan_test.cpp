@@ -118,9 +118,9 @@ namespace
 abm::core::ModelDescriptor bassDescriptor()
 {
   return abm::core::ModelDescriptor{
-    .components = {abm::core::componentDescriptor<abm::components::State>(),
-                   abm::core::componentDescriptor<abm::components::BassParams>()},
-    .systems = {abm::core::system<ProbeSystem>("bass")},
+    .components = {abm::core::makeComponentDescriptor<abm::components::State>(),
+                   abm::core::makeComponentDescriptor<abm::components::BassParams>()},
+    .systems = {abm::core::makeSystemDescriptor<ProbeSystem>("bass")},
     .bufferedComponents = {},
   };
 }
@@ -129,7 +129,7 @@ abm::core::ModelDescriptor bassDescriptor()
 abm::core::ModelDescriptor probeDescriptor()
 {
   return abm::core::ModelDescriptor{
-    .components = {abm::core::componentDescriptor<ProbeParams>()},
+    .components = {abm::core::makeComponentDescriptor<ProbeParams>()},
     .systems = {},
     .bufferedComponents = {},
   };
@@ -195,8 +195,8 @@ class PlanTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    m_descriptors.registerDescriptor("bass", bassDescriptor());
-    m_descriptors.registerDescriptor("probe", probeDescriptor());
+    m_descriptors.registerModelDescriptor("bass", bassDescriptor());
+    m_descriptors.registerModelDescriptor("probe", probeDescriptor());
     abm::core::registerBuiltinAggregations(m_descriptors);
   }
 
@@ -256,7 +256,7 @@ TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
     {"decision_early", abm::core::Phase::Decision, 1},
     {"parameter_update", abm::core::Phase::ParameterUpdate, 0},
   };
-  m_descriptors.registerDescriptor("ordered", ordered);
+  m_descriptors.registerModelDescriptor("ordered", ordered);
 
   const abm::plan::PlanResult result = build(configFor("ordered"));
 
@@ -309,8 +309,8 @@ TEST_F(PlanTest, RejectsParamOnReadOnlyField)
 TEST_F(PlanTest, RejectsAmbiguousParamField)
 {
   abm::core::ModelDescriptor twin = probeDescriptor();
-  twin.components.push_back(abm::core::componentDescriptor<TwinParams>());
-  m_descriptors.registerDescriptor("twin", twin);
+  twin.components.push_back(abm::core::makeComponentDescriptor<TwinParams>());
+  m_descriptors.registerModelDescriptor("twin", twin);
 
   abm::config::SimulationConfig config = configFor("twin");
   config.model.params["writable"] = 1.0;
@@ -533,8 +533,8 @@ TEST_F(PlanTest, RejectsNonPositiveAgentCountAndSteps)
 TEST_F(PlanTest, PassesBufferedComponentsIntoPlan)
 {
   abm::core::ModelDescriptor buffered = bassDescriptor();
-  buffered.bufferedComponents = {abm::core::componentDescriptor<abm::components::State>().id};
-  m_descriptors.registerDescriptor("buffered", buffered);
+  buffered.bufferedComponents = {abm::core::makeComponentDescriptor<abm::components::State>().id};
+  m_descriptors.registerModelDescriptor("buffered", buffered);
 
   const abm::plan::PlanResult result = build(configFor("buffered"));
 

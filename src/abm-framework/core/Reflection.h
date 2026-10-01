@@ -31,10 +31,9 @@ struct Traits
 }; // struct Traits
 
 /// Получить дескриптор компонента T: чем он виден мета-механизмам и как его вставить в реестр.
-/// Мета-поля регистрирует не он, а владелец регистрации (`DescriptorRegistry`).
 /// @return Дескриптор компонента T.
 template<typename T>
-[[nodiscard]] ComponentDescriptor componentDescriptor()
+[[nodiscard]] ComponentDescriptor makeComponentDescriptor()
 {
   return ComponentDescriptor{
     .id = entt::type_hash<T>::value(),

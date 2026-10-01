@@ -71,7 +71,7 @@ TEST(Reflection, ReflectRegistersMetaFieldsWithReadWriteAccess)
 {
   abm::core::Traits<abm::components::BassParams>::reflect();
 
-  const abm::core::ComponentDescriptor descriptor = abm::core::componentDescriptor<abm::components::BassParams>();
+  const abm::core::ComponentDescriptor descriptor = abm::core::makeComponentDescriptor<abm::components::BassParams>();
 
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
   const entt::meta_data q = entt::resolve<abm::components::BassParams>().data("q"_hs);
@@ -91,7 +91,7 @@ TEST(Reflection, ReflectRegistersMetaFieldsWithReadWriteAccess)
 /// @brief Дескриптор компонента не регистрирует мету — её регистрирует владелец регистрации.
 TEST(Reflection, ComponentDescriptorDoesNotRegisterMeta)
 {
-  const abm::core::ComponentDescriptor descriptor = abm::core::componentDescriptor<LazyProbe>();
+  const abm::core::ComponentDescriptor descriptor = abm::core::makeComponentDescriptor<LazyProbe>();
 
   EXPECT_EQ(entt::type_hash<LazyProbe>::value(), descriptor.id);
   EXPECT_FALSE(entt::resolve<LazyProbe>().data("value"_hs));
@@ -107,8 +107,8 @@ TEST(Reflection, ReflectIsIdempotent)
   abm::core::Traits<abm::components::BassParams>::reflect();
   abm::core::Traits<abm::components::BassParams>::reflect();
 
-  const abm::core::ComponentDescriptor first = abm::core::componentDescriptor<abm::components::BassParams>();
-  const abm::core::ComponentDescriptor second = abm::core::componentDescriptor<abm::components::BassParams>();
+  const abm::core::ComponentDescriptor first = abm::core::makeComponentDescriptor<abm::components::BassParams>();
+  const abm::core::ComponentDescriptor second = abm::core::makeComponentDescriptor<abm::components::BassParams>();
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
 
   ASSERT_TRUE(p);
@@ -193,7 +193,7 @@ TEST(Reflection, DescriptorEmplaceInsertsValueInitializedComponent)
   abm::core::registry reg;
   const abm::core::entity e = reg.create();
 
-  abm::core::componentDescriptor<abm::components::State>().emplace(reg, e);
+  abm::core::makeComponentDescriptor<abm::components::State>().emplace(reg, e);
 
   ASSERT_TRUE(reg.all_of<abm::components::State>(e));
   EXPECT_FALSE(reg.get<abm::components::State>(e).adopted);

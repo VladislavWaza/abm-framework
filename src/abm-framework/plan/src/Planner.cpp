@@ -166,11 +166,11 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
 
 std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& metric, const std::size_t index,
                                                     const std::vector<abm::core::ComponentDescriptor>& components,
-                                                    const abm::core::DescriptorRegistry& descriptors)
+                                                    const abm::core::DescriptorRegistry& descriptorsRegistry)
 {
   const std::string path = "metrics[" + std::to_string(index) + ']';
 
-  if(!descriptors.containsAggregation(metric.aggregation.type))
+  if(!descriptorsRegistry.containsAggregation(metric.aggregation.type))
   {
     addError(path + ".type", "неизвестная агрегация: " + metric.aggregation.type);
     return std::nullopt;
@@ -206,7 +206,7 @@ std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& m
 }
 
 void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, const abm::core::ModelDescriptor& model,
-                               const abm::core::DescriptorRegistry& descriptors, SimulationPlan& plan)
+                               const abm::core::DescriptorRegistry& descriptorsRegistry, SimulationPlan& plan)
 {
   plan.components = model.components;
   plan.systems = model.systems;
@@ -221,14 +221,15 @@ void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, cons
 
   for(std::size_t index = 0; index < config.metrics.size(); ++index)
   {
-    auto metric = resolveMetric(config.metrics[index], index, model.components, descriptors);
+    auto metric = resolveMetric(config.metrics[index], index, model.components, descriptorsRegistry);
 
     if(metric)
       plan.metrics.push_back(std::move(*metric));
   }
 }
 
-PlanResult Planner::build(const abm::config::SimulationConfig& config, const abm::core::DescriptorRegistry& descriptors)
+PlanResult Planner::build(const abm::config::SimulationConfig& config,
+                          const abm::core::DescriptorRegistry& descriptorsRegistry)
 {
   m_messages.clear();
 
@@ -244,12 +245,12 @@ PlanResult Planner::build(const abm::config::SimulationConfig& config, const abm
   if(plan.steps < 1)
     addError("time.steps", "должно быть не меньше 1");
 
-  const abm::core::ModelDescriptor* model = descriptors.get(config.model.type);
+  const abm::core::ModelDescriptor* model = descriptorsRegistry.getModelDescriptor(config.model.type);
 
   if(model == nullptr)
     addError("model.type", "неизвестная модель: " + config.model.type);
   else
-    applyModelToPlan(config, *model, descriptors, plan);
+    applyModelToPlan(config, *model, descriptorsRegistry, plan);
 
   result.messages = std::move(m_messages);
 
