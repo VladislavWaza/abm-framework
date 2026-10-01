@@ -2,6 +2,7 @@
 
 #include <entt/entt.hpp>
 
+#include "core/Descriptors.h"
 #include "core/entity.h"
 
 namespace abm::core
@@ -29,27 +30,11 @@ struct Traits
                 "статистике, опишите его в заголовке компонента: reflect().");
 }; // struct Traits
 
-/// Дескриптор компонента: чем он виден мета-механизмам и как его вставить в реестр.
-struct ComponentDescriptor
-{
-  entt::id_type id;                   ///< Идентификатор типа компонента.
-  void (*reflect)();                  ///< Регистрация мета-полей с правами.
-  void (*emplace)(registry&, entity); ///< Вставка компонента в реестр для сущности.
-}; // struct ComponentDescriptor
-
-/// Получить дескриптор компонента T, зарегистрировав его мета-поля при первом обращении.
+/// Получить дескриптор компонента T: чем он виден мета-механизмам и как его вставить в реестр.
 /// @return Дескриптор компонента T.
 template<typename T>
-[[nodiscard]] ComponentDescriptor reflected()
+[[nodiscard]] ComponentDescriptor makeComponentDescriptor()
 {
-  static const bool REGISTERED = []
-  {
-    Traits<T>::reflect();
-    return true;
-  }();
-
-  static_cast<void>(REGISTERED);
-
   return ComponentDescriptor{
     .id = entt::type_hash<T>::value(),
     .reflect = &Traits<T>::reflect,

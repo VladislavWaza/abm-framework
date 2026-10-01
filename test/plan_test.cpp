@@ -10,10 +10,11 @@
 #include "components/BassParams.h"
 #include "components/State.h"
 #include "config/ConfigTypes.h"
+#include "core/DescriptorRegistry.h"
+#include "core/Descriptors.h"
 #include "core/Phase.h"
 #include "core/Reflection.h"
-#include "plan/AggregationRegistry.h"
-#include "plan/DescriptorRegistry.h"
+#include "core/System.h"
 #include "plan/Planner.h"
 #include "plan/SimulationPlan.h"
 
@@ -37,6 +38,18 @@ struct TwinParams
 {
   double writable; ///< Имя `writable` совпадает с полем ProbeParams.
 }; // struct TwinParams
+
+/// Пробная система: место в шаге объявлено внутри класса.
+class ProbeSystem : public abm::core::System
+{
+public:
+  static constexpr abm::core::Phase PHASE = abm::core::Phase::Decision; ///< Фаза системы.
+  static constexpr int PRIORITY = 0;                                     ///< Порядок внутри фазы.
+
+  void run(abm::core::registry&) override
+  {
+  }
+}; // class ProbeSystem
 
 /// Конфиг модели с одним агентом и одним шагом: тест задаёт только то, что читает план.
 abm::config::SimulationConfig configFor(const std::string& modelType)
@@ -102,21 +115,21 @@ namespace
 {
 
 /// Дескриптор модели «bass»: реальные компоненты и одна система.
-abm::plan::ModelDescriptor bassDescriptor()
+abm::core::ModelDescriptor bassDescriptor()
 {
-  return abm::plan::ModelDescriptor{
-    .components = {abm::core::reflected<abm::components::State>(),
-                   abm::core::reflected<abm::components::BassParams>()},
-    .systems = {abm::plan::SystemDescriptor{"bass", abm::core::Phase::Decision, 0}},
+  return abm::core::ModelDescriptor{
+    .components = {abm::core::makeComponentDescriptor<abm::components::State>(),
+                   abm::core::makeComponentDescriptor<abm::components::BassParams>()},
+    .systems = {abm::core::makeSystemDescriptor<ProbeSystem>("bass")},
     .bufferedComponents = {},
   };
 }
 
 /// Дескриптор модели для проверки конверсий и прав.
-abm::plan::ModelDescriptor probeDescriptor()
+abm::core::ModelDescriptor probeDescriptor()
 {
-  return abm::plan::ModelDescriptor{
-    .components = {abm::core::reflected<ProbeParams>()},
+  return abm::core::ModelDescriptor{
+    .components = {abm::core::makeComponentDescriptor<ProbeParams>()},
     .systems = {},
     .bufferedComponents = {},
   };
@@ -182,19 +195,18 @@ class PlanTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    m_descriptors.registerDescriptor("bass", bassDescriptor());
-    m_descriptors.registerDescriptor("probe", probeDescriptor());
-    abm::plan::registerBuiltinAggregations(m_aggregations);
+    m_descriptors.registerModelDescriptor("bass", bassDescriptor());
+    m_descriptors.registerModelDescriptor("probe", probeDescriptor());
+    abm::core::registerBuiltinAggregations(m_descriptors);
   }
 
   abm::plan::PlanResult build(const abm::config::SimulationConfig& config)
   {
     abm::plan::Planner planner;
-    return planner.build(config, m_descriptors, m_aggregations);
+    return planner.build(config, m_descriptors);
   }
 
-  abm::plan::DescriptorRegistry m_descriptors;
-  abm::plan::AggregationRegistry m_aggregations;
+  abm::core::DescriptorRegistry m_descriptors;
 }; // class PlanTest
 
 /// @brief План Басса: компоненты, система в фазе решения, биндинги p и q.
@@ -237,14 +249,14 @@ TEST_F(PlanTest, BuildsPlanForBassDescriptor)
 /// @brief Системы плана упорядочены по фазе, внутри фазы — по приоритету.
 TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
 {
-  abm::plan::ModelDescriptor ordered = bassDescriptor();
+  abm::core::ModelDescriptor ordered = bassDescriptor();
   ordered.systems = {
     {"statistics", abm::core::Phase::Statistics, 0},
     {"decision_late", abm::core::Phase::Decision, 5},
     {"decision_early", abm::core::Phase::Decision, 1},
     {"parameter_update", abm::core::Phase::ParameterUpdate, 0},
   };
-  m_descriptors.registerDescriptor("ordered", ordered);
+  m_descriptors.registerModelDescriptor("ordered", ordered);
 
   const abm::plan::PlanResult result = build(configFor("ordered"));
 
@@ -296,9 +308,9 @@ TEST_F(PlanTest, RejectsParamOnReadOnlyField)
 /// @brief Одно имя поля у нескольких компонентов — ошибка с кандидатами.
 TEST_F(PlanTest, RejectsAmbiguousParamField)
 {
-  abm::plan::ModelDescriptor twin = probeDescriptor();
-  twin.components.push_back(abm::core::reflected<TwinParams>());
-  m_descriptors.registerDescriptor("twin", twin);
+  abm::core::ModelDescriptor twin = probeDescriptor();
+  twin.components.push_back(abm::core::makeComponentDescriptor<TwinParams>());
+  m_descriptors.registerModelDescriptor("twin", twin);
 
   abm::config::SimulationConfig config = configFor("twin");
   config.model.params["writable"] = 1.0;
@@ -520,9 +532,9 @@ TEST_F(PlanTest, RejectsNonPositiveAgentCountAndSteps)
 /// @brief Буферизуемые компоненты дескриптора попадают в план.
 TEST_F(PlanTest, PassesBufferedComponentsIntoPlan)
 {
-  abm::plan::ModelDescriptor buffered = bassDescriptor();
-  buffered.bufferedComponents = {abm::core::reflected<abm::components::State>().id};
-  m_descriptors.registerDescriptor("buffered", buffered);
+  abm::core::ModelDescriptor buffered = bassDescriptor();
+  buffered.bufferedComponents = {abm::core::makeComponentDescriptor<abm::components::State>().id};
+  m_descriptors.registerModelDescriptor("buffered", buffered);
 
   const abm::plan::PlanResult result = build(configFor("buffered"));
 

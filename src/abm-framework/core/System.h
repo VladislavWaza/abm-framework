@@ -2,7 +2,7 @@
 
 #include "core/entity.h"
 
-namespace abm::sim
+namespace abm::core
 {
 
 /// Абстрактный интерфейс системы: единица пошаговой логики над реестром.
@@ -12,7 +12,7 @@ public:
   virtual ~System() = default;
 
   /// Выполнить логику системы на текущем шаге.
-  virtual void run(abm::core::registry& registry) = 0;
+  virtual void run(registry& registry) = 0;
 }; // class System
 
-} // namespace abm::sim
+} // namespace abm::core

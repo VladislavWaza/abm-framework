@@ -8,8 +8,8 @@
 #include <entt/entt.hpp>
 
 #include "common/Log.h"
+#include "core/Descriptors.h"
 #include "core/Reflection.h"
-#include "plan/Descriptors.h"
 
 namespace abm::plan
 {
@@ -37,7 +37,7 @@ struct SimulationPlan
   std::int64_t agentCount{};                              ///< Число агентов.
   std::int64_t steps{};                                   ///< Число шагов.
   std::vector<abm::core::ComponentDescriptor> components; ///< Компоненты к вставке.
-  std::vector<SystemDescriptor> systems;                  ///< Системы в порядке выполнения.
+  std::vector<abm::core::SystemDescriptor> systems;       ///< Системы в порядке выполнения.
   std::vector<entt::id_type> buffered;                    ///< Компоненты с двойным буфером.
   std::vector<Binding> bindings;                          ///< Значения параметров по полям.
   std::vector<MetricBinding> metrics;                     ///< Метрики вывода.
