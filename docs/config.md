@@ -60,17 +60,13 @@ output:
 metrics:
   - name: adopted        # имя колонки в выводе
     type: count          # агрегация
-    params:
-      field: adopted     # имя поля компонента
-  - name: fraction
-    type: share
-    params:
-      field: adopted
+    param: adopted       # имя поля компонента
 ```
 
-`field` — имя поля без имени компонента, его находит этап планирования (как и ключи `model.params`).
-`count` — сколько агентов имеют это поле истинным, `share` — то же, делённое на число агентов. Колонка
-`step` добавляется в вывод сама. Неизвестная агрегация — ошибка этапа планирования.
+`param` — имя поля без имени компонента, его находит этап планирования (как и ключи `model.params`).
+`count` — сколько агентов имеют это поле истинным. Доступные агрегации: `count`, `sum`, `mean`, `min`,
+`max`, `median`, `stddev`, `variance`. Колонка `step` добавляется в вывод сама. Неизвестная
+агрегация — ошибка этапа планирования.
 
 ## Ошибки и строгость
 
@@ -108,8 +104,5 @@ output:
 metrics:
   - name: adopted
     type: count
-    params: {field: adopted}
-  - name: fraction
-    type: share
-    params: {field: adopted}
+    param: adopted
 ```
