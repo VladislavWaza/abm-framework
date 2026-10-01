@@ -15,20 +15,16 @@ namespace abm::plan
 {
 
 /// Параметр модели, разрешённый в поле компонента.
-struct Binding
+struct Binding : abm::core::FieldReference
 {
-  entt::id_type component; ///< Тип компонента, которому принадлежит поле.
-  entt::id_type field;     ///< Имя поля в мете компонента.
-  entt::meta_any value;    ///< Значение точного типа поля.
+  entt::meta_any value; ///< Значение точного типа поля.
 }; // struct Binding
 
 /// Метрика, разрешённая в поле компонента.
-struct MetricBinding
+struct MetricBinding : abm::core::FieldReference
 {
-  std::string column;       ///< Имя колонки в выводе.
-  std::string aggregation;  ///< Имя агрегации.
-  entt::id_type component;  ///< Тип компонента, которому принадлежит поле.
-  entt::id_type field;      ///< Имя поля в мете компонента.
+  std::string column;      ///< Имя колонки в выводе.
+  std::string aggregation; ///< Имя агрегации.
 }; // struct MetricBinding
 
 /// Что нужно построить и выполнить для этой симуляции.

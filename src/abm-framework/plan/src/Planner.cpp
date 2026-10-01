@@ -48,18 +48,17 @@ void Planner::addWarning(const std::string_view path, const std::string_view tex
   m_messages.push_back(abm::common::Message{abm::common::LogLevel::Warning, joinPathAndText(path, text)});
 }
 
-std::optional<Planner::FieldMatch> Planner::findField(const std::string_view path, const entt::id_type fieldId,
-                                                      const std::vector<abm::core::ComponentDescriptor>& components)
+std::optional<abm::core::FieldReference>
+Planner::resolveFieldReference(const std::string_view path, const std::string_view fieldName,
+                               const std::vector<abm::core::ComponentDescriptor>& components)
 {
-  std::vector<FieldMatch> matches;
+  const entt::id_type fieldId = entt::hashed_string::value(fieldName.data(), fieldName.size());
+  std::vector<abm::core::FieldReference> matches;
 
   for(const abm::core::ComponentDescriptor& component : components)
   {
-    const entt::meta_type type = entt::resolve(component.id);
-    const entt::meta_data field = type.data(fieldId);
-
-    if(field)
-      matches.push_back(FieldMatch{.component = component.id, .field = field});
+    if(entt::resolve(component.id).data(fieldId))
+      matches.push_back(abm::core::FieldReference{.component = component.id, .field = fieldId});
   }
 
   if(matches.empty())
@@ -72,7 +71,7 @@ std::optional<Planner::FieldMatch> Planner::findField(const std::string_view pat
   {
     std::string names;
 
-    for(const FieldMatch& match : matches)
+    for(const abm::core::FieldReference& match : matches)
     {
       if(!names.empty())
         names += ", ";
@@ -137,20 +136,21 @@ bool Planner::convertToField(const abm::config::Value& source, const std::string
 std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
                                                const std::vector<abm::core::ComponentDescriptor>& components)
 {
-  const entt::id_type fieldId = entt::hashed_string::value(key.data(), key.size());
-  const std::string path = "model.params." + std::string{key}; // TODO ABM_9 Planner не должен знать о структуре YAML
-  const std::optional<FieldMatch> match = findField(path, fieldId, components);
+  const std::string path = "model.params." + std::string{key};
+  const std::optional<abm::core::FieldReference> match = resolveFieldReference(path, key, components);
 
   if(!match)
     return std::nullopt;
 
-  if(match->field.is_const())
+  const entt::meta_data field = entt::resolve(match->component).data(match->field);
+
+  if(field.is_const())
   {
     addError(path, "поле неизменяемое");
     return std::nullopt;
   }
 
-  if(!abm::core::canWrite(match->field))
+  if(!abm::core::canWrite(field))
   {
     addError(path, "поле не параметризуется");
     return std::nullopt;
@@ -158,10 +158,10 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
 
   entt::meta_any converted;
 
-  if(!convertToField(value, path, match->field.type(), converted))
+  if(!convertToField(value, path, field.type(), converted))
     return std::nullopt;
 
-  return Binding{.component = match->component, .field = fieldId, .value = std::move(converted)};
+  return Binding{{match->component, match->field}, std::move(converted)};
 }
 
 std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& metric, const std::size_t index,
@@ -177,22 +177,18 @@ std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& m
   }
 
   const std::string fieldPath = path + ".param";
-  const entt::id_type fieldId = entt::hashed_string::value(metric.param.data(), metric.param.size());
-  const std::optional<FieldMatch> match = findField(fieldPath, fieldId, components);
+  const std::optional<abm::core::FieldReference> match = resolveFieldReference(fieldPath, metric.param, components);
 
   if(!match)
     return std::nullopt;
 
-  if(!abm::core::canRead(match->field))
+  if(!abm::core::canRead(entt::resolve(match->component).data(match->field)))
   {
     addError(fieldPath, "поле не читается");
     return std::nullopt;
   }
 
-  return MetricBinding{.column = metric.name,
-                       .aggregation = metric.type,
-                       .component = match->component,
-                       .field = fieldId};
+  return MetricBinding{{match->component, match->field}, metric.name, metric.type};
 }
 
 void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, const abm::core::ModelDescriptor& model,

@@ -28,13 +28,6 @@ public:
   PlanResult build(const abm::config::SimulationConfig& config, const abm::core::DescriptorRegistry& descriptorsRegistry);
 
 private:
-  /// Поле компонента, найденное по имени.
-  struct FieldMatch
-  {
-    entt::id_type component; ///< Тип компонента, у которого нашлось поле.
-    entt::meta_data field;   ///< Мета-поле компонента.
-  }; // struct FieldMatch
-
   /// Добавить ошибку в сообщения.
   /// @param path Путь по конфигу.
   /// @param text Что не так.
@@ -46,11 +39,12 @@ private:
 
   /// Найти единственное поле по имени среди компонентов модели.
   /// @param path Путь ключа для сообщений.
-  /// @param fieldId Хеш имени поля.
+  /// @param fieldName Имя поля из конфига.
   /// @param components Компоненты модели — область поиска.
-  /// @return Поле или nullopt, если поля нет или их несколько (сообщение добавлено).
-  std::optional<FieldMatch> findField(std::string_view path, entt::id_type fieldId,
-                                      const std::vector<abm::core::ComponentDescriptor>& components);
+  /// @return Ссылка на поле или nullopt, если поля нет или их несколько (сообщение добавлено).
+  std::optional<abm::core::FieldReference>
+  resolveFieldReference(std::string_view path, std::string_view fieldName,
+                        const std::vector<abm::core::ComponentDescriptor>& components);
 
   /// Записать значение параметра в поле, приведя его к типу поля.
   /// @param source Значение из конфига.
