@@ -20,7 +20,7 @@ output:
 metrics:
   - name: adopted
     type: count
-    params: {field: adopted}
+    param: adopted
   - name: fraction
-    type: share
-    params: {field: adopted}
+    type: mean
+    param: adopted

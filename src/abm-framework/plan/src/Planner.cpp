@@ -138,7 +138,7 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
                                                const std::vector<abm::core::ComponentDescriptor>& components)
 {
   const entt::id_type fieldId = entt::hashed_string::value(key.data(), key.size());
-  const std::string path = "model.params." + std::string{key};
+  const std::string path = "model.params." + std::string{key}; // TODO ABM_9 Planner не должен знать о структуре YAML
   const std::optional<FieldMatch> match = findField(path, fieldId, components);
 
   if(!match)
@@ -170,24 +170,14 @@ std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& m
 {
   const std::string path = "metrics[" + std::to_string(index) + ']';
 
-  if(!descriptorsRegistry.containsAggregation(metric.aggregation.type))
+  if(!descriptorsRegistry.containsAggregation(metric.type))
   {
-    addError(path + ".type", "неизвестная агрегация: " + metric.aggregation.type);
+    addError(path + ".type", "неизвестная агрегация: " + metric.type);
     return std::nullopt;
   }
 
-  const auto field = metric.aggregation.params.find("field"); // TODO ABM_9
-
-  if(field == metric.aggregation.params.end() || field->second.type() != abm::config::Value::Type::Text ||
-     field->second.asText().empty())
-  {
-    addError(path + ".params.field", "укажите имя поля компонента");
-    return std::nullopt;
-  }
-
-  const std::string& fieldName = field->second.asText();
-  const entt::id_type fieldId = entt::hashed_string::value(fieldName.data(), fieldName.size());
-  const std::string fieldPath = path + ".params.field";
+  const std::string fieldPath = path + ".param";
+  const entt::id_type fieldId = entt::hashed_string::value(metric.param.data(), metric.param.size());
   const std::optional<FieldMatch> match = findField(fieldPath, fieldId, components);
 
   if(!match)
@@ -200,7 +190,7 @@ std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& m
   }
 
   return MetricBinding{.column = metric.name,
-                       .aggregation = metric.aggregation.type,
+                       .aggregation = metric.type,
                        .component = match->component,
                        .field = fieldId};
 }

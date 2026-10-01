@@ -61,14 +61,14 @@ abm::config::SimulationConfig configFor(const std::string& modelType)
   return config;
 }
 
-/// Добавить метрику с одним параметром-полем.
+/// Добавить метрику по полю компонента.
 void addMetric(abm::config::SimulationConfig& config, const std::string& column, const std::string& aggregation,
                const std::string& field)
 {
   abm::config::Metric metric;
   metric.name = column;
-  metric.aggregation.type = aggregation;
-  metric.aggregation.params["field"] = field;
+  metric.type = aggregation;
+  metric.param = field;
 
   config.metrics.push_back(std::move(metric));
 }
@@ -483,7 +483,7 @@ TEST_F(PlanTest, ResolvesMetricsToBindings)
 TEST_F(PlanTest, RejectsUnknownAggregation)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  addMetric(config, "median_threshold", "median", "adopted");
+  addMetric(config, "quantile_threshold", "quantile", "adopted");
 
   const abm::plan::PlanResult result = build(config);
 
@@ -500,7 +500,7 @@ TEST_F(PlanTest, RejectsMetricOnUnknownField)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "metrics[0].params.field"));
+  EXPECT_TRUE(hasError(result, "metrics[0].param"));
 }
 
 /// @brief Поле без права чтения метрикой не читается.
@@ -512,7 +512,7 @@ TEST_F(PlanTest, RejectsMetricOnWriteOnlyField)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "metrics[0].params.field"));
+  EXPECT_TRUE(hasError(result, "metrics[0].param"));
 }
 
 /// @brief Число агентов и шагов должно быть не меньше единицы.

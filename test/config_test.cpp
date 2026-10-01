@@ -244,17 +244,18 @@ agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 metrics:
-  - {name: adopted, type: count, params: {field: adopted}}
-  - {name: fraction, type: share, params: {field: adopted}}
+  - {name: adopted, type: count, param: adopted}
+  - {name: fraction, type: mean, param: adopted}
 )");
 
   ASSERT_TRUE(result.config.has_value());
   ASSERT_EQ(2u, result.config->metrics.size());
   EXPECT_EQ("adopted", result.config->metrics[0].name);
-  EXPECT_EQ("count", result.config->metrics[0].aggregation.type);
-  EXPECT_EQ("adopted", result.config->metrics[0].aggregation.params.at("field").asText());
+  EXPECT_EQ("count", result.config->metrics[0].type);
+  EXPECT_EQ("adopted", result.config->metrics[0].param);
   EXPECT_EQ("fraction", result.config->metrics[1].name);
-  EXPECT_EQ("share", result.config->metrics[1].aggregation.type);
+  EXPECT_EQ("mean", result.config->metrics[1].type);
+  EXPECT_EQ("adopted", result.config->metrics[1].param);
 }
 
 /// @brief Метрика без имени колонки не принимается.
@@ -266,10 +267,25 @@ agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 metrics:
-  - {type: count, params: {field: adopted}}
+  - {type: count, param: adopted}
 )");
 
   EXPECT_TRUE(hasMessage(result, "metrics[0].name"));
+}
+
+/// @brief Метрика без поля-параметра не принимается.
+TEST(Config, RequiresMetricParam)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+metrics:
+  - {name: adopted, type: count}
+)");
+
+  EXPECT_TRUE(hasMessage(result, "metrics[0].param"));
 }
 
 /// @brief Имена метрик должны различаться: иначе колонки не различить.
@@ -281,8 +297,8 @@ agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 metrics:
-  - {name: adopted, type: count}
-  - {name: adopted, type: share}
+  - {name: adopted, type: count, param: adopted}
+  - {name: adopted, type: mean, param: adopted}
 )");
 
   EXPECT_FALSE(result.config.has_value());
@@ -370,5 +386,9 @@ TEST(Config, LoadsFullFixture)
   EXPECT_EQ("out/bass.csv", result.config->output.path);
   ASSERT_EQ(2u, result.config->metrics.size());
   EXPECT_EQ("adopted", result.config->metrics[0].name);
+  EXPECT_EQ("count", result.config->metrics[0].type);
+  EXPECT_EQ("adopted", result.config->metrics[0].param);
   EXPECT_EQ("fraction", result.config->metrics[1].name);
+  EXPECT_EQ("mean", result.config->metrics[1].type);
+  EXPECT_EQ("adopted", result.config->metrics[1].param);
 }
