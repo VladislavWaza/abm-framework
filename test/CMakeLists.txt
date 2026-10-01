@@ -24,6 +24,10 @@ add_executable(registry_test registry_test.cpp)
 
 target_link_libraries(registry_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(aggregation_test aggregation_test.cpp)
+
+target_link_libraries(aggregation_test PRIVATE abm-framework GTest::gtest_main)
+
 include(GoogleTest)
 gtest_discover_tests(ecs_core_test)
 gtest_discover_tests(reflection_test)
@@ -31,3 +35,4 @@ gtest_discover_tests(config_test)
 gtest_discover_tests(plan_test)
 gtest_discover_tests(value_test)
 gtest_discover_tests(registry_test)
+gtest_discover_tests(aggregation_test)

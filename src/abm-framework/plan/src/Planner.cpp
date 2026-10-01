@@ -170,7 +170,7 @@ std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& m
 {
   const std::string path = "metrics[" + std::to_string(index) + ']';
 
-  if(!descriptorsRegistry.containsAggregation(metric.type))
+  if(descriptorsRegistry.getAggregationDescriptor(metric.type) == nullptr)
   {
     addError(path + ".type", "неизвестная агрегация: " + metric.type);
     return std::nullopt;

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <map>
-#include <set>
 #include <string>
 #include <string_view>
 
@@ -24,23 +23,23 @@ public:
   /// @return Дескриптор или nullptr, если модели с таким именем нет.
   const ModelDescriptor* getModelDescriptor(std::string_view name) const;
 
-  /// Объявить агрегацию метрики.
+  /// Зарегистрировать дескриптор агрегации под именем.
   /// @param name Имя агрегации из конфига.
-  void registerAggregation(std::string name); // TODO ABM_9 превратить в registerAggregationDescriptor по аналогии с registerModelDescriptor
+  /// @param descriptor Как считать метрику этой агрегацией.
+  void registerAggregationDescriptor(std::string name, AggregationDescriptor descriptor);
 
-  /// Есть ли агрегация с таким именем.
+  /// Получить дескриптор агрегации по имени.
   /// @param name Имя агрегации из конфига.
-  /// @return true, если агрегация зарегистрирована.
-  bool containsAggregation(std::string_view name) const; // TODO ABM_9 превратить в getAggregationDescriptorпо аналогии с getModelDescriptor
+  /// @return Дескриптор или nullptr, если агрегации с таким именем нет.
+  const AggregationDescriptor* getAggregationDescriptor(std::string_view name) const;
 
 private:
-  std::map<std::string, ModelDescriptor> m_models; ///< Дескрипторы моделей по именам.
-  std::set<std::string> m_aggregations;            ///< Известные агрегации. //TODO ABM_9 Дескрипторы агрегаций по именам.
+  std::map<std::string, ModelDescriptor> m_models;             ///< Дескрипторы моделей по именам.
+  std::map<std::string, AggregationDescriptor> m_aggregations; ///< Дескрипторы агрегаций по именам.
 }; // class DescriptorRegistry
 
-/// Зарегистрировать агрегации вертикального среза: count, mean, sum.
+/// Зарегистрировать агрегации вертикального среза.
 /// @param registry Реестр, в который добавляются агрегации.
-/// TODO (ABM_9) это явно тут только временно!
 void registerBuiltinAggregations(DescriptorRegistry& registry);
 
 } // namespace abm::core
