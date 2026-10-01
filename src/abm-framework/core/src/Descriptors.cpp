@@ -1,6 +1,6 @@
-#include "plan/Descriptors.h"
+#include "core/Descriptors.h"
 
-namespace abm::plan
+namespace abm::core
 {
 
 bool runsEarlier(const SystemDescriptor& left, const SystemDescriptor& right)
@@ -11,4 +11,4 @@ bool runsEarlier(const SystemDescriptor& left, const SystemDescriptor& right)
   return left.priority < right.priority;
 }
 
-} // namespace abm::plan
+} // namespace abm::core

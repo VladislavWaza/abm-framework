@@ -24,6 +24,12 @@ struct ProbeParams
   double readOnly; ///< Помечено Read: мета-механизмы читают, конфиг не пишет.
 }; // struct ProbeParams
 
+/// Компонент только для проверки, что дескриптор сам по себе мету не регистрирует.
+struct LazyProbe
+{
+  double value;
+}; // struct LazyProbe
+
 } // namespace
 
 namespace abm::core
@@ -43,15 +49,29 @@ struct Traits<ProbeParams>
   }
 }; // struct Traits<ProbeParams>
 
+/// Описание LazyProbe для мета-механизмов.
+template<>
+struct Traits<LazyProbe>
+{
+  static void reflect()
+  {
+    using namespace entt::literals;
+
+    entt::meta<LazyProbe>().data<&LazyProbe::value>("value"_hs);
+  }
+}; // struct Traits<LazyProbe>
+
 } // namespace abm::core
 
 namespace
 {
 
-/// @brief Отражённый тип регистрирует мета-поля с доступом на чтение и запись
-TEST(Reflection, ReflectedRegistersMetaFieldsWithReadWriteAccess)
+/// @brief Отражение типа регистрирует мета-поля с доступом на чтение и запись
+TEST(Reflection, ReflectRegistersMetaFieldsWithReadWriteAccess)
 {
-  const auto& descriptor = abm::core::reflected<abm::components::BassParams>();
+  abm::core::Traits<abm::components::BassParams>::reflect();
+
+  const abm::core::ComponentDescriptor descriptor = abm::core::componentDescriptor<abm::components::BassParams>();
 
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
   const entt::meta_data q = entt::resolve<abm::components::BassParams>().data("q"_hs);
@@ -68,14 +88,27 @@ TEST(Reflection, ReflectedRegistersMetaFieldsWithReadWriteAccess)
   EXPECT_TRUE(descriptor.emplace != nullptr);
 }
 
-/// @brief Повторная рефлексия того же типа не меняет его дескриптор и регистрацию полей.
-TEST(Reflection, ReflectedIsIdempotent)
+/// @brief Дескриптор компонента не регистрирует мету — её регистрирует владелец регистрации.
+TEST(Reflection, ComponentDescriptorDoesNotRegisterMeta)
 {
-  const auto& first = abm::core::reflected<abm::components::BassParams>();
+  const abm::core::ComponentDescriptor descriptor = abm::core::componentDescriptor<LazyProbe>();
 
-  first.reflect();
+  EXPECT_EQ(entt::type_hash<LazyProbe>::value(), descriptor.id);
+  EXPECT_FALSE(entt::resolve<LazyProbe>().data("value"_hs));
 
-  const auto& second = abm::core::reflected<abm::components::BassParams>();
+  abm::core::Traits<LazyProbe>::reflect();
+
+  EXPECT_TRUE(entt::resolve<LazyProbe>().data("value"_hs));
+}
+
+/// @brief Повторное отражение типа не меняет его дескриптор и регистрацию полей.
+TEST(Reflection, ReflectIsIdempotent)
+{
+  abm::core::Traits<abm::components::BassParams>::reflect();
+  abm::core::Traits<abm::components::BassParams>::reflect();
+
+  const abm::core::ComponentDescriptor first = abm::core::componentDescriptor<abm::components::BassParams>();
+  const abm::core::ComponentDescriptor second = abm::core::componentDescriptor<abm::components::BassParams>();
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
 
   ASSERT_TRUE(p);
@@ -86,7 +119,7 @@ TEST(Reflection, ReflectedIsIdempotent)
 /// @brief Поле без свойства доступа доступно только на чтение.
 TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
 {
-  static_cast<void>(abm::core::reflected<abm::components::State>());
+  abm::core::Traits<abm::components::State>::reflect();
 
   const entt::meta_data adopted = entt::resolve<abm::components::State>().data("adopted"_hs);
 
@@ -98,7 +131,7 @@ TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
 /// @brief Поле с доступом write не читается, поле read_only не пишется.
 TEST(Reflection, FieldAccessWriteIsNotReadable)
 {
-  static_cast<void>(abm::core::reflected<ProbeParams>());
+  abm::core::Traits<ProbeParams>::reflect();
 
   const entt::meta_data writable = entt::resolve<ProbeParams>().data("writable"_hs);
   const entt::meta_data readOnly = entt::resolve<ProbeParams>().data("read_only"_hs);
@@ -129,7 +162,7 @@ TEST(Reflection, ComponentWithoutReflectionIsInvisible)
 /// @brief Значение, записанное через metaSet, читается обратно через metaGet.
 TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
 {
-  static_cast<void>(abm::core::reflected<abm::components::BassParams>());
+  abm::core::Traits<abm::components::BassParams>::reflect();
 
   abm::components::BassParams params{0.01, 0.05};
   entt::meta_any component = entt::forward_as_meta(params);
@@ -144,7 +177,7 @@ TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
 /// @brief metaGet и metaSet отвергают незарегистрированное поле.
 TEST(Reflection, MetaGetAndMetaSetRejectUnknownField)
 {
-  static_cast<void>(abm::core::reflected<abm::components::BassParams>());
+  abm::core::Traits<abm::components::BassParams>::reflect();
 
   abm::components::BassParams params{0.01, 0.05};
   entt::meta_any component = entt::forward_as_meta(params);
@@ -160,7 +193,7 @@ TEST(Reflection, DescriptorEmplaceInsertsValueInitializedComponent)
   abm::core::registry reg;
   const abm::core::entity e = reg.create();
 
-  abm::core::reflected<abm::components::State>().emplace(reg, e);
+  abm::core::componentDescriptor<abm::components::State>().emplace(reg, e);
 
   ASSERT_TRUE(reg.all_of<abm::components::State>(e));
   EXPECT_FALSE(reg.get<abm::components::State>(e).adopted);

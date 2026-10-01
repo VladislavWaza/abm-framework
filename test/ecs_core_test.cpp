@@ -4,13 +4,13 @@
 
 #include "components/BassParams.h"
 #include "components/State.h"
+#include "core/System.h"
 #include "core/entity.h"
-#include "sim/System.h"
 
 namespace
 {
 
-static_assert(std::is_abstract_v<abm::sim::System>, "System must be abstract");
+static_assert(std::is_abstract_v<abm::core::System>, "System must be abstract");
 
 TEST(EcsCore, InsertsStateAndBassParamsIntoRegistry)
 {
