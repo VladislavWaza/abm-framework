@@ -14,11 +14,12 @@ namespace abm::core
 namespace
 {
 
-/// Значение поля как число нужного типа.
+/// Значение поля, приведённое к нужному типу.
 template<typename T>
 T valueAs(const entt::meta_any& value)
 {
-  return value.cast<T>();
+  const entt::meta_any converted = value.allow_cast<T>();
+  return converted.cast<T>();
 }
 
 /// Сколько значений истинны.
@@ -32,7 +33,7 @@ public:
 
   void add(const entt::meta_any& value) override
   {
-    if(value.cast<bool>())
+    if(valueAs<bool>(value))
       ++m_count;
   }
 
@@ -45,58 +46,39 @@ private:
   std::int64_t m_count{}; ///< Накопленное число истинных значений.
 }; // class CountAggregation
 
-/// Сумма значений; тип результата — тип поля.
-template<typename T>
-class SumAggregation final : public Aggregation
+/// Операция «сложить» для свёртки значений.
+struct Add
 {
-public:
-  void reset() override
+  template<typename T>
+  T operator()(const T left, const T right) const
   {
-    m_sum = T{};
+    return left + right;
   }
+};
 
-  void add(const entt::meta_any& value) override
-  {
-    m_sum += valueAs<T>(value);
-  }
-
-  MetricValue result() const override
-  {
-    return m_sum;
-  }
-
-private:
-  T m_sum{}; ///< Накопленная сумма.
-}; // class SumAggregation
-
-/// Наименьшее значение; тип результата — тип поля.
-template<typename T>
-class MinAggregation final : public Aggregation
+/// Операция «меньшее из двух» для свёртки значений.
+struct Min
 {
-public:
-  void reset() override
+  template<typename T>
+  T operator()(const T left, const T right) const
   {
-    m_value.reset();
+    return std::min(left, right);
   }
+};
 
-  void add(const entt::meta_any& value) override
+/// Операция «большее из двух» для свёртки значений.
+struct Max
+{
+  template<typename T>
+  T operator()(const T left, const T right) const
   {
-    const T next = valueAs<T>(value);
-    m_value = m_value ? std::min(*m_value, next) : next;
+    return std::max(left, right);
   }
+};
 
-  MetricValue result() const override
-  {
-    return m_value.value_or(T{});
-  }
-
-private:
-  std::optional<T> m_value; ///< Наименьшее из увиденных.
-}; // class MinAggregation
-
-/// Наибольшее значение; тип результата — тип поля.
-template<typename T>
-class MaxAggregation final : public Aggregation
+/// Свёртка значений поля его операцией; результат — в типе поля.
+template<typename T, typename Op>
+class ReduceAggregation final : public Aggregation
 {
 public:
   void reset() override
@@ -107,7 +89,7 @@ public:
   void add(const entt::meta_any& value) override
   {
     const T next = valueAs<T>(value);
-    m_value = m_value ? std::max(*m_value, next) : next;
+    m_value = m_value ? Op{}(*m_value, next) : next;
   }
 
   MetricValue result() const override
@@ -116,8 +98,20 @@ public:
   }
 
 private:
-  std::optional<T> m_value; ///< Наибольшее из увиденных.
-}; // class MaxAggregation
+  std::optional<T> m_value; ///< Накопленный результат свёртки.
+}; // class ReduceAggregation
+
+/// Сумма значений поля.
+template<typename T>
+using SumAggregation = ReduceAggregation<T, Add>;
+
+/// Наименьшее значение поля.
+template<typename T>
+using MinAggregation = ReduceAggregation<T, Min>;
+
+/// Наибольшее значение поля.
+template<typename T>
+using MaxAggregation = ReduceAggregation<T, Max>;
 
 /// Среднее значение; результат — дробное.
 class MeanAggregation final : public Aggregation
@@ -131,7 +125,7 @@ public:
 
   void add(const entt::meta_any& value) override
   {
-    m_sum += value.cast<double>();
+    m_sum += valueAs<double>(value);
     ++m_count;
   }
 
@@ -145,8 +139,7 @@ private:
   std::int64_t m_count{}; ///< Сколько значений учтено.
 }; // class MeanAggregation
 
-/// Медиана; для чётного числа значений — среднее двух центральных.
-template<typename T>
+/// Медиана: при чётном числе значений — среднее двух центральных; результат — дробное.
 class MedianAggregation final : public Aggregation
 {
 public:
@@ -157,15 +150,15 @@ public:
 
   void add(const entt::meta_any& value) override
   {
-    m_values.push_back(valueAs<T>(value));
+    m_values.push_back(valueAs<double>(value));
   }
 
   MetricValue result() const override
   {
     if(m_values.empty())
-      return T{};
+      return 0.0;
 
-    std::vector<T> sorted = m_values;
+    std::vector<double> sorted = m_values;
     std::sort(sorted.begin(), sorted.end());
 
     const std::size_t middle = sorted.size() / 2;
@@ -173,14 +166,15 @@ public:
     if(sorted.size() % 2u != 0u)
       return sorted[middle];
 
-    return static_cast<T>((static_cast<double>(sorted[middle - 1]) + static_cast<double>(sorted[middle])) / 2.0);
+    return (sorted[middle - 1] + sorted[middle]) / 2.0;
   }
 
 private:
-  std::vector<T> m_values; ///< Все значения шага.
+  std::vector<double> m_values; ///< Все значения шага.
 }; // class MedianAggregation
 
 /// Среднее и разброс по Уэлфорду; делим на n (генеральная совокупность).
+/// Для накопления среднего и дисперсии без хранения значений: обновляется по одному значению
 class RunningMoments
 {
 public:
@@ -211,8 +205,8 @@ private:
   double m_m2{};          ///< Сумма квадратов отклонений.
 }; // class RunningMoments
 
-/// Дисперсия значений; результат — дробное.
-class VarianceAggregation final : public Aggregation
+/// Общее для дисперсии и её корня: накопление моментов по значению поля.
+class SpreadAggregation : public Aggregation
 {
 public:
   void reset() override
@@ -222,52 +216,51 @@ public:
 
   void add(const entt::meta_any& value) override
   {
-    m_moments.add(value.cast<double>());
+    m_moments.add(valueAs<double>(value));
   }
 
-  MetricValue result() const override
+protected:
+  /// Дисперсия накопленного.
+  double variance() const
   {
     return m_moments.variance();
   }
 
 private:
   RunningMoments m_moments; ///< Накопитель моментов.
+}; // class SpreadAggregation
+
+/// Дисперсия значений; результат — дробное.
+class VarianceAggregation final : public SpreadAggregation
+{
+public:
+  MetricValue result() const override
+  {
+    return variance();
+  }
 }; // class VarianceAggregation
 
 /// Стандартное отклонение значений; результат — дробное.
-class StddevAggregation final : public Aggregation
+class StddevAggregation final : public SpreadAggregation
 {
 public:
-  void reset() override
-  {
-    m_moments.reset();
-  }
-
-  void add(const entt::meta_any& value) override
-  {
-    m_moments.add(value.cast<double>());
-  }
-
   MetricValue result() const override
   {
-    return std::sqrt(m_moments.variance());
+    return std::sqrt(variance());
   }
-
-private:
-  RunningMoments m_moments; ///< Накопитель моментов.
 }; // class StddevAggregation
 
 /// Дескриптор агрегации, не зависящей от типа поля.
 template<typename Accumulator>
-AggregationDescriptor aggregationDescriptor()
+AggregationDescriptor makeAggregationDescriptor()
 {
   return AggregationDescriptor{
     .create = [](const entt::meta_type&) -> std::unique_ptr<Aggregation> { return std::make_unique<Accumulator>(); }};
 }
 
-/// Дескриптор числовой агрегации: для целого поля — накопитель int64, иначе double.
+/// Дескриптор агрегации, зависящей от типа поля: целому полю — накопитель int64, дробному — double.
 template<template<typename> class Accumulator>
-AggregationDescriptor numericAggregationDescriptor()
+AggregationDescriptor makeFieldTypedAggregationDescriptor()
 {
   return AggregationDescriptor{
     .create = [](const entt::meta_type& fieldType) -> std::unique_ptr<Aggregation>
@@ -310,14 +303,14 @@ const AggregationDescriptor* DescriptorRegistry::getAggregationDescriptor(const 
 
 void registerBuiltinAggregations(DescriptorRegistry& registry)
 {
-  registry.registerAggregationDescriptor("count", aggregationDescriptor<CountAggregation>());
-  registry.registerAggregationDescriptor("sum", numericAggregationDescriptor<SumAggregation>());
-  registry.registerAggregationDescriptor("mean", aggregationDescriptor<MeanAggregation>());
-  registry.registerAggregationDescriptor("min", numericAggregationDescriptor<MinAggregation>());
-  registry.registerAggregationDescriptor("max", numericAggregationDescriptor<MaxAggregation>());
-  registry.registerAggregationDescriptor("median", numericAggregationDescriptor<MedianAggregation>());
-  registry.registerAggregationDescriptor("variance", aggregationDescriptor<VarianceAggregation>());
-  registry.registerAggregationDescriptor("stddev", aggregationDescriptor<StddevAggregation>());
+  registry.registerAggregationDescriptor("count", makeAggregationDescriptor<CountAggregation>());
+  registry.registerAggregationDescriptor("sum", makeFieldTypedAggregationDescriptor<SumAggregation>());
+  registry.registerAggregationDescriptor("mean", makeAggregationDescriptor<MeanAggregation>());
+  registry.registerAggregationDescriptor("min", makeFieldTypedAggregationDescriptor<MinAggregation>());
+  registry.registerAggregationDescriptor("max", makeFieldTypedAggregationDescriptor<MaxAggregation>());
+  registry.registerAggregationDescriptor("median", makeAggregationDescriptor<MedianAggregation>());
+  registry.registerAggregationDescriptor("variance", makeAggregationDescriptor<VarianceAggregation>());
+  registry.registerAggregationDescriptor("stddev", makeAggregationDescriptor<StddevAggregation>());
 }
 
 } // namespace abm::core
