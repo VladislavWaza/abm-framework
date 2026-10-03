@@ -15,10 +15,10 @@ namespace abm::plan
 namespace
 {
 
-/// Собрать сообщение из пути по конфигу и текста.
-std::string joinPathAndText(const std::string_view path, const std::string_view text)
+/// Собрать сообщение из сущности и текста.
+std::string joinLabelAndText(const std::string_view label, const std::string_view text)
 {
-  return path.empty() ? std::string{text} : std::string{path} + ": " + std::string{text};
+  return label.empty() ? std::string{text} : std::string{label} + ": " + std::string{text};
 }
 
 /// Помещается ли целое в поле заданной разрядности и знаковости.
@@ -38,33 +38,32 @@ bool fitsIntegral(const std::int64_t value, const entt::meta_type& fieldType)
 
 } // namespace
 
-void Planner::addError(const std::string_view path, const std::string_view text)
+void Planner::addError(const std::string_view label, const std::string_view text)
 {
-  m_messages.push_back(abm::common::Message{abm::common::LogLevel::Error, joinPathAndText(path, text)});
+  m_messages.push_back(abm::common::Message{abm::common::LogLevel::Error, joinLabelAndText(label, text)});
 }
 
-void Planner::addWarning(const std::string_view path, const std::string_view text)
+void Planner::addWarning(const std::string_view label, const std::string_view text)
 {
-  m_messages.push_back(abm::common::Message{abm::common::LogLevel::Warning, joinPathAndText(path, text)});
+  m_messages.push_back(abm::common::Message{abm::common::LogLevel::Warning, joinLabelAndText(label, text)});
 }
 
-std::optional<Planner::FieldMatch> Planner::findField(const std::string_view path, const entt::id_type fieldId,
-                                                      const std::vector<abm::core::ComponentDescriptor>& components)
+std::optional<abm::core::FieldReference> Planner::resolveFieldReference(
+  const std::string_view label, const std::string_view fieldName,
+  const std::vector<abm::core::ComponentDescriptor>& components)
 {
-  std::vector<FieldMatch> matches;
+  const entt::id_type fieldId = entt::hashed_string::value(fieldName.data(), fieldName.size());
+  std::vector<abm::core::FieldReference> matches;
 
   for(const abm::core::ComponentDescriptor& component : components)
   {
-    const entt::meta_type type = entt::resolve(component.id);
-    const entt::meta_data field = type.data(fieldId);
-
-    if(field)
-      matches.push_back(FieldMatch{.component = component.id, .field = field});
+    if(entt::resolve(component.id).data(fieldId))
+      matches.push_back(abm::core::FieldReference{.component = component.id, .field = fieldId});
   }
 
   if(matches.empty())
   {
-    addError(path, "нет поля с таким именем у компонентов модели");
+    addError(label, "поле \"" + std::string{fieldName} + "\" не найдено у компонентов модели");
     return std::nullopt;
   }
 
@@ -72,7 +71,7 @@ std::optional<Planner::FieldMatch> Planner::findField(const std::string_view pat
   {
     std::string names;
 
-    for(const FieldMatch& match : matches)
+    for(const abm::core::FieldReference& match : matches)
     {
       if(!names.empty())
         names += ", ";
@@ -80,19 +79,19 @@ std::optional<Planner::FieldMatch> Planner::findField(const std::string_view pat
       names.append(entt::resolve(match.component).info().name());
     }
 
-    addError(path, "поле есть у нескольких компонентов: " + names);
+    addError(label, "поле \"" + std::string{fieldName} + "\" есть у нескольких компонентов: " + names);
     return std::nullopt;
   }
 
   return matches.front();
 }
 
-bool Planner::convertToField(const abm::config::Value& source, const std::string_view path,
+bool Planner::convertToField(const abm::config::Value& source, const std::string_view label,
                              const entt::meta_type& fieldType, entt::meta_any& out)
 {
   if(source.type() == abm::config::Value::Type::Text)
   {
-    addError(path, "значения-выражения пока не поддерживаются");
+    addError(label, "значения-выражения пока не поддерживаются");
     return false;
   }
 
@@ -108,7 +107,7 @@ bool Planner::convertToField(const abm::config::Value& source, const std::string
     if(const std::optional<std::int64_t> value = source.toInteger(); value && fitsIntegral(*value, fieldType))
     {
       if(source.isFractional())
-        addWarning(path, "дробная часть отброшена");
+        addWarning(label, "дробная часть отброшена");
 
       converted = entt::meta_any{*value};
     }
@@ -120,13 +119,13 @@ bool Planner::convertToField(const abm::config::Value& source, const std::string
   }
   else
   {
-    addError(path, "тип поля не поддерживается конфигом");
+    addError(label, "тип поля не поддерживается конфигом");
     return false;
   }
 
   if(!converted || !converted->allow_cast(fieldType))
   {
-    addError(path, "значение несовместимо с типом поля");
+    addError(label, "значение несовместимо с типом поля");
     return false;
   }
 
@@ -137,72 +136,59 @@ bool Planner::convertToField(const abm::config::Value& source, const std::string
 std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
                                                const std::vector<abm::core::ComponentDescriptor>& components)
 {
-  const entt::id_type fieldId = entt::hashed_string::value(key.data(), key.size());
-  const std::string path = "model.params." + std::string{key};
-  const std::optional<FieldMatch> match = findField(path, fieldId, components);
+  const std::string label = "параметр \"" + std::string{key} + "\"";
+  const std::optional<abm::core::FieldReference> match = resolveFieldReference(label, key, components);
 
   if(!match)
     return std::nullopt;
 
-  if(match->field.is_const())
+  const entt::meta_data field = entt::resolve(match->component).data(match->field);
+
+  if(field.is_const())
   {
-    addError(path, "поле неизменяемое");
+    addError(label, "поле неизменяемое");
     return std::nullopt;
   }
 
-  if(!abm::core::canWrite(match->field))
+  if(!abm::core::canWrite(field))
   {
-    addError(path, "поле не параметризуется");
+    addError(label, "поле не параметризуется");
     return std::nullopt;
   }
 
   entt::meta_any converted;
 
-  if(!convertToField(value, path, match->field.type(), converted))
+  if(!convertToField(value, label, field.type(), converted))
     return std::nullopt;
 
-  return Binding{.component = match->component, .field = fieldId, .value = std::move(converted)};
+  return Binding{{match->component, match->field}, std::move(converted)};
 }
 
-std::optional<MetricBinding> Planner::resolveMetric(const abm::config::Metric& metric, const std::size_t index,
-                                                    const std::vector<abm::core::ComponentDescriptor>& components,
-                                                    const abm::core::DescriptorRegistry& descriptorsRegistry)
+std::optional<MetricBinding>
+Planner::resolveMetric(const abm::config::Metric& metric,
+                       const std::vector<abm::core::ComponentDescriptor>& components,
+                       const abm::core::DescriptorRegistry& descriptorsRegistry)
 {
-  const std::string path = "metrics[" + std::to_string(index) + ']';
+  const std::string label = "метрика \"" + metric.name + "\"";
 
-  if(!descriptorsRegistry.containsAggregation(metric.aggregation.type))
+  if(descriptorsRegistry.getAggregationDescriptor(metric.type) == nullptr)
   {
-    addError(path + ".type", "неизвестная агрегация: " + metric.aggregation.type);
+    addError(label, "неизвестная агрегация: " + metric.type);
     return std::nullopt;
   }
 
-  const auto field = metric.aggregation.params.find("field"); // TODO ABM_9
-
-  if(field == metric.aggregation.params.end() || field->second.type() != abm::config::Value::Type::Text ||
-     field->second.asText().empty())
-  {
-    addError(path + ".params.field", "укажите имя поля компонента");
-    return std::nullopt;
-  }
-
-  const std::string& fieldName = field->second.asText();
-  const entt::id_type fieldId = entt::hashed_string::value(fieldName.data(), fieldName.size());
-  const std::string fieldPath = path + ".params.field";
-  const std::optional<FieldMatch> match = findField(fieldPath, fieldId, components);
+  const std::optional<abm::core::FieldReference> match = resolveFieldReference(label, metric.param, components);
 
   if(!match)
     return std::nullopt;
 
-  if(!abm::core::canRead(match->field))
+  if(!abm::core::canRead(entt::resolve(match->component).data(match->field)))
   {
-    addError(fieldPath, "поле не читается");
+    addError(label, "поле не читается");
     return std::nullopt;
   }
 
-  return MetricBinding{.column = metric.name,
-                       .aggregation = metric.aggregation.type,
-                       .component = match->component,
-                       .field = fieldId};
+  return MetricBinding{{match->component, match->field}, metric.name, metric.type};
 }
 
 void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, const abm::core::ModelDescriptor& model,
@@ -219,12 +205,10 @@ void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, cons
       plan.bindings.push_back(std::move(*binding));
   }
 
-  for(std::size_t index = 0; index < config.metrics.size(); ++index)
+  for(const abm::config::Metric& metric : config.metrics)
   {
-    auto metric = resolveMetric(config.metrics[index], index, model.components, descriptorsRegistry);
-
-    if(metric)
-      plan.metrics.push_back(std::move(*metric));
+    if(std::optional<MetricBinding> binding = resolveMetric(metric, model.components, descriptorsRegistry); binding)
+      plan.metrics.push_back(std::move(*binding));
   }
 }
 
@@ -240,15 +224,15 @@ PlanResult Planner::build(const abm::config::SimulationConfig& config,
   plan.steps = config.time.steps;
 
   if(plan.agentCount < 1)
-    addError("agents.count", "должно быть не меньше 1");
+    addError("число агентов", "должно быть не меньше 1");
 
   if(plan.steps < 1)
-    addError("time.steps", "должно быть не меньше 1");
+    addError("число шагов", "должно быть не меньше 1");
 
   const abm::core::ModelDescriptor* model = descriptorsRegistry.getModelDescriptor(config.model.type);
 
   if(model == nullptr)
-    addError("model.type", "неизвестная модель: " + config.model.type);
+    addError("модель \"" + config.model.type + "\"", "не найдена");
   else
     applyModelToPlan(config, *model, descriptorsRegistry, plan);
 

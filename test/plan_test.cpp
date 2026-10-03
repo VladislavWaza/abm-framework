@@ -61,14 +61,14 @@ abm::config::SimulationConfig configFor(const std::string& modelType)
   return config;
 }
 
-/// Добавить метрику с одним параметром-полем.
+/// Добавить метрику по полю компонента.
 void addMetric(abm::config::SimulationConfig& config, const std::string& column, const std::string& aggregation,
                const std::string& field)
 {
   abm::config::Metric metric;
   metric.name = column;
-  metric.aggregation.type = aggregation;
-  metric.aggregation.params["field"] = field;
+  metric.type = aggregation;
+  metric.param = field;
 
   config.metrics.push_back(std::move(metric));
 }
@@ -135,10 +135,10 @@ abm::core::ModelDescriptor probeDescriptor()
   };
 }
 
-/// Есть ли среди сообщений ошибка с таким путём по конфигу.
-bool hasError(const abm::plan::PlanResult& result, const std::string& path)
+/// Есть ли среди сообщений ошибка с такой меткой.
+bool hasError(const abm::plan::PlanResult& result, const std::string& label)
 {
-  const std::string prefix = path + ": ";
+  const std::string prefix = label + ": ";
 
   for(const abm::common::Message& message : result.messages)
   {
@@ -149,10 +149,10 @@ bool hasError(const abm::plan::PlanResult& result, const std::string& path)
   return false;
 }
 
-/// Есть ли среди сообщений предупреждение с таким путём по конфигу.
-bool hasWarning(const abm::plan::PlanResult& result, const std::string& path)
+/// Есть ли среди сообщений предупреждение с такой меткой.
+bool hasWarning(const abm::plan::PlanResult& result, const std::string& label)
 {
-  const std::string prefix = path + ": ";
+  const std::string prefix = label + ": ";
 
   for(const abm::common::Message& message : result.messages)
   {
@@ -277,7 +277,7 @@ TEST_F(PlanTest, RejectsUnknownModelName)
   const abm::plan::PlanResult result = build(configFor("nope"));
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.type"));
+  EXPECT_TRUE(hasError(result, "модель \"nope\""));
 }
 
 /// @brief Неизвестный ключ параметра — ошибка плана.
@@ -290,7 +290,7 @@ TEST_F(PlanTest, RejectsUnknownParamKey)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.params.z"));
+  EXPECT_TRUE(hasError(result, "параметр \"z\""));
 }
 
 /// @brief Поле только на чтение конфигом не задаётся.
@@ -302,7 +302,7 @@ TEST_F(PlanTest, RejectsParamOnReadOnlyField)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.params.read_only"));
+  EXPECT_TRUE(hasError(result, "параметр \"read_only\""));
 }
 
 /// @brief Одно имя поля у нескольких компонентов — ошибка с кандидатами.
@@ -318,7 +318,7 @@ TEST_F(PlanTest, RejectsAmbiguousParamField)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.params.writable"));
+  EXPECT_TRUE(hasError(result, "параметр \"writable\""));
 }
 
 /// @brief Строка-выражение: слой выражений ещё не реализован.
@@ -330,7 +330,7 @@ TEST_F(PlanTest, RejectsExpressionStringParam)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "model.params.p"));
+  EXPECT_TRUE(hasError(result, "параметр \"p\""));
 }
 
 /// @brief Дробное значение усекается к нулю с предупреждением.
@@ -343,7 +343,7 @@ TEST_F(PlanTest, TruncatesRealToIntegerWithWarning)
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
-  EXPECT_TRUE(hasWarning(result, "model.params.integer"));
+  EXPECT_TRUE(hasWarning(result, "параметр \"integer\""));
 
   const abm::plan::Binding* integer = bindingFor(*result.plan, "integer");
   ASSERT_NE(nullptr, integer);
@@ -411,7 +411,7 @@ TEST_F(PlanTest, RejectsIntegerOutsideNarrowRange)
   const abm::plan::PlanResult aboveResult = build(above);
 
   EXPECT_FALSE(aboveResult.plan.has_value());
-  EXPECT_TRUE(hasError(aboveResult, "model.params.narrow"));
+  EXPECT_TRUE(hasError(aboveResult, "параметр \"narrow\""));
 
   abm::config::SimulationConfig below = configFor("probe");
   below.model.params["narrow"] = std::int64_t{-3000000000};
@@ -419,7 +419,7 @@ TEST_F(PlanTest, RejectsIntegerOutsideNarrowRange)
   const abm::plan::PlanResult belowResult = build(below);
 
   EXPECT_FALSE(belowResult.plan.has_value());
-  EXPECT_TRUE(hasError(belowResult, "model.params.narrow"));
+  EXPECT_TRUE(hasError(belowResult, "параметр \"narrow\""));
 }
 
 /// @brief Вещественное принимается полем одинарной точности.
@@ -483,12 +483,12 @@ TEST_F(PlanTest, ResolvesMetricsToBindings)
 TEST_F(PlanTest, RejectsUnknownAggregation)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  addMetric(config, "median_threshold", "median", "adopted");
+  addMetric(config, "quantile_threshold", "quantile", "adopted");
 
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "metrics[0].type"));
+  EXPECT_TRUE(hasError(result, "метрика \"quantile_threshold\""));
 }
 
 /// @brief Метрика по несуществующему полю — ошибка плана.
@@ -500,7 +500,7 @@ TEST_F(PlanTest, RejectsMetricOnUnknownField)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "metrics[0].params.field"));
+  EXPECT_TRUE(hasError(result, "метрика \"bogus\""));
 }
 
 /// @brief Поле без права чтения метрикой не читается.
@@ -512,7 +512,7 @@ TEST_F(PlanTest, RejectsMetricOnWriteOnlyField)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "metrics[0].params.field"));
+  EXPECT_TRUE(hasError(result, "метрика \"hidden\""));
 }
 
 /// @brief Число агентов и шагов должно быть не меньше единицы.
@@ -525,8 +525,8 @@ TEST_F(PlanTest, RejectsNonPositiveAgentCountAndSteps)
   const abm::plan::PlanResult result = build(config);
 
   EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "agents.count"));
-  EXPECT_TRUE(hasError(result, "time.steps"));
+  EXPECT_TRUE(hasError(result, "число агентов"));
+  EXPECT_TRUE(hasError(result, "число шагов"));
 }
 
 /// @brief Буферизуемые компоненты дескриптора попадают в план.

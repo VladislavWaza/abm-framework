@@ -16,6 +16,13 @@ enum class FieldAccess
   ReadWrite ///< И конфиг, и статистика.
 }; // enum class FieldAccess
 
+/// Поле компонента, найденное по имени: где искать значение.
+struct FieldReference
+{
+  entt::id_type component; ///< Тип компонента.
+  entt::id_type field;     ///< Имя поля в мете компонента.
+}; // struct FieldReference
+
 /// Ключ свойства «право поля» в мете: единственное место, знающее имя свойства.
 inline constexpr entt::id_type ACCESS_PROP = entt::hashed_string::value("access");
 

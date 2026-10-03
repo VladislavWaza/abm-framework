@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -28,37 +27,31 @@ public:
   PlanResult build(const abm::config::SimulationConfig& config, const abm::core::DescriptorRegistry& descriptorsRegistry);
 
 private:
-  /// Поле компонента, найденное по имени.
-  struct FieldMatch
-  {
-    entt::id_type component; ///< Тип компонента, у которого нашлось поле.
-    entt::meta_data field;   ///< Мета-поле компонента.
-  }; // struct FieldMatch
-
   /// Добавить ошибку в сообщения.
-  /// @param path Путь по конфигу.
+  /// @param label Сущность, к которой относится сообщение.
   /// @param text Что не так.
-  void addError(std::string_view path, std::string_view text);
+  void addError(std::string_view label, std::string_view text);
 
   /// Добавить предупреждение в сообщения.
   /// @copydetails addError
-  void addWarning(std::string_view path, std::string_view text);
+  void addWarning(std::string_view label, std::string_view text);
 
   /// Найти единственное поле по имени среди компонентов модели.
-  /// @param path Путь ключа для сообщений.
-  /// @param fieldId Хеш имени поля.
+  /// @param label Сущность, к которой относится сообщение.
+  /// @param fieldName Имя поля из конфига.
   /// @param components Компоненты модели — область поиска.
-  /// @return Поле или nullopt, если поля нет или их несколько (сообщение добавлено).
-  std::optional<FieldMatch> findField(std::string_view path, entt::id_type fieldId,
-                                      const std::vector<abm::core::ComponentDescriptor>& components);
+  /// @return Ссылка на поле или nullopt, если поля нет или их несколько (сообщение добавлено).
+  std::optional<abm::core::FieldReference>
+  resolveFieldReference(std::string_view label, std::string_view fieldName,
+                        const std::vector<abm::core::ComponentDescriptor>& components);
 
   /// Записать значение параметра в поле, приведя его к типу поля.
   /// @param source Значение из конфига.
-  /// @param path Путь ключа для сообщений.
+  /// @param label Сущность, к которой относится сообщение.
   /// @param fieldType Тип поля компонента.
   /// @param out[out] Значение точного типа поля.
   /// @return true, если значение совместимо с полем.
-  bool convertToField(const abm::config::Value& source, std::string_view path, const entt::meta_type& fieldType,
+  bool convertToField(const abm::config::Value& source, std::string_view label, const entt::meta_type& fieldType,
                       entt::meta_any& out);
 
   /// Разрешить ключ `params` в поле компонента модели.
@@ -71,11 +64,10 @@ private:
 
   /// Разрешить метрику в поле компонента модели.
   /// @param metric Метрика из конфига.
-  /// @param index Позиция метрики в списке — для пути в сообщениях.
   /// @param components Компоненты модели — область видимости имени поля.
   /// @param descriptorsRegistry Реестр дескрипторов.
   /// @return Биндинг или nullopt, если метрика не разрешилась (сообщение добавлено).
-  std::optional<MetricBinding> resolveMetric(const abm::config::Metric& metric, std::size_t index,
+  std::optional<MetricBinding> resolveMetric(const abm::config::Metric& metric,
                                              const std::vector<abm::core::ComponentDescriptor>& components,
                                              const abm::core::DescriptorRegistry& descriptorsRegistry);
 

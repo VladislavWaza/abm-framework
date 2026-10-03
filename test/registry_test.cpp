@@ -1,4 +1,5 @@
 #include <memory>
+#include <string_view>
 
 #include <gtest/gtest.h>
 
@@ -82,17 +83,21 @@ TEST(DescriptorRegistry, ReflectsComponentsWhenRegisteringModel)
   EXPECT_FALSE(registry.getModelDescriptor("nope"));
 }
 
-/// @brief Агрегации среза живут в том же реестре дескрипторов.
+/// @brief Встроенные агрегации лежат в том же реестре дескрипторов.
 TEST(DescriptorRegistry, RegistersBuiltinAggregations)
 {
   abm::core::DescriptorRegistry registry;
 
   abm::core::registerBuiltinAggregations(registry);
 
-  EXPECT_TRUE(registry.containsAggregation("count"));
-  EXPECT_TRUE(registry.containsAggregation("mean"));
-  EXPECT_TRUE(registry.containsAggregation("sum"));
-  EXPECT_FALSE(registry.containsAggregation("median"));
+  for(const std::string_view name : {"count", "sum", "mean", "min", "max", "median", "variance", "stddev"})
+  {
+    const abm::core::AggregationDescriptor* descriptor = registry.getAggregationDescriptor(name);
+    ASSERT_NE(nullptr, descriptor) << name;
+    EXPECT_NE(nullptr, descriptor->create) << name;
+  }
+
+  EXPECT_EQ(nullptr, registry.getAggregationDescriptor("quantile"));
 }
 
 /// @brief Композиционный корень регистрирует агрегации.
@@ -102,5 +107,5 @@ TEST(RegisterAll, RegistersAggregationsThroughCompositionRoot)
 
   abm::registerAll(descriptors);
 
-  EXPECT_TRUE(descriptors.containsAggregation("count"));
+  EXPECT_NE(nullptr, descriptors.getAggregationDescriptor("count"));
 }

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -38,6 +40,32 @@ struct ModelDescriptor
   std::vector<SystemDescriptor> systems;         ///< Системы модели.
   std::vector<entt::id_type> bufferedComponents; ///< Компоненты модели, которым нужен двойной буфер.
 }; // struct ModelDescriptor
+
+/// Значение метрики
+using MetricValue = std::variant<std::int64_t, double>;
+
+/// Агрегация как состояние: кормится значениями поля по одному, отдаёт метрику.
+class Aggregation
+{
+public:
+  virtual ~Aggregation();
+
+  /// Начать новый шаг: забыть накопленное.
+  virtual void reset() = 0;
+
+  /// Учесть значение поля очередной сущности.
+  /// @param value Значение поля в его точном типе.
+  virtual void add(const entt::meta_any& value) = 0;
+  /// Значение метрики по накопленному.
+  virtual MetricValue result() const = 0;
+}; // class Aggregation
+
+/// Дескриптор агрегации
+struct AggregationDescriptor
+{
+  /// Создание накопителя под тип поля
+  std::unique_ptr<Aggregation> (*create)(const entt::meta_type& fieldType) = nullptr;
+}; // struct AggregationDescriptor
 
 /// Создать дескриптор системы из её класса
 /// @param name Имя системы.
