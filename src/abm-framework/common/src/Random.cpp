@@ -30,7 +30,7 @@ std::uint64_t Random::seed() const
 
 Random& seedRandom(abm::core::registry& reg, const std::uint64_t seed)
 {
-  return reg.ctx().emplace_or_replace<Random>(seed);
+  return reg.ctx().insert_or_assign(Random{seed});
 }
 
 Random& randomOf(abm::core::registry& reg)

@@ -32,6 +32,10 @@ add_executable(random_test random_test.cpp)
 
 target_link_libraries(random_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(bass_system_test bass_system_test.cpp)
+
+target_link_libraries(bass_system_test PRIVATE abm-framework GTest::gtest_main)
+
 include(GoogleTest)
 gtest_discover_tests(ecs_core_test)
 gtest_discover_tests(reflection_test)
@@ -41,3 +45,4 @@ gtest_discover_tests(value_test)
 gtest_discover_tests(registry_test)
 gtest_discover_tests(aggregation_test)
 gtest_discover_tests(random_test)
+gtest_discover_tests(bass_system_test)

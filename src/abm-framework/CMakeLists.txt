@@ -6,6 +6,7 @@ add_subdirectory(components)
 add_subdirectory(common)
 add_subdirectory(config)
 add_subdirectory(plan)
+add_subdirectory(systems)
 add_subdirectory(main)
 
 add_library(abm-framework STATIC
@@ -13,9 +14,10 @@ add_library(abm-framework STATIC
   $<TARGET_OBJECTS:abm-common>
   $<TARGET_OBJECTS:abm-config>
   $<TARGET_OBJECTS:abm-plan>
+  $<TARGET_OBJECTS:abm-systems>
   $<TARGET_OBJECTS:abm-register>
 )
 
 target_include_directories(abm-framework PUBLIC ${ABM_FRAMEWORK_INCLUDE_DIR})
 
-target_link_libraries(abm-framework PUBLIC abm-core abm-sim abm-components abm-common abm-plan abm-register yaml-cpp::yaml-cpp)
+target_link_libraries(abm-framework PUBLIC abm-core abm-sim abm-components abm-common abm-plan abm-systems abm-register yaml-cpp::yaml-cpp)
