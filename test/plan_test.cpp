@@ -264,7 +264,7 @@ TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
 {
   abm::core::ModelDescriptor ordered = bassDescriptor();
   ordered.systems = {
-    {"statistics", abm::core::Phase::Statistics, 0},
+    {"metrics", abm::core::Phase::Metrics, 0},
     {"decision_late", abm::core::Phase::Decision, 5},
     {"decision_early", abm::core::Phase::Decision, 1},
     {"parameter_update", abm::core::Phase::ParameterUpdate, 0},
@@ -281,7 +281,7 @@ TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
   EXPECT_EQ("parameter_update", systems[0].name);
   EXPECT_EQ("decision_early", systems[1].name);
   EXPECT_EQ("decision_late", systems[2].name);
-  EXPECT_EQ("statistics", systems[3].name);
+  EXPECT_EQ("metrics", systems[3].name);
 }
 
 /// @brief Неизвестное имя модели — ошибка плана.

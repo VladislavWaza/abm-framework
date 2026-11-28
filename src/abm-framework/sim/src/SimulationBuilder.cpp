@@ -1,5 +1,6 @@
 #include "sim/SimulationBuilder.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -9,6 +10,8 @@
 
 #include "common/Random.h"
 #include "core/Reflection.h"
+#include "systems/MetricsCollector.h"
+#include "systems/MetricsSystem.h"
 
 namespace abm::sim
 {
@@ -43,12 +46,37 @@ void applyBindings(abm::core::registry& registry, const abm::plan::SimulationPla
   }
 }
 
+/// Поставить систему в список по её месту в шаге.
+/// @param systems Готовые системы; порядок совпадает с places.
+/// @param places Места систем; обновляется вместе с systems.
+/// @param place Место добавляемой системы.
+/// @param system Система для добавления.
+/// TODO: заменить фиксированный порядок (phase, priority) на сортировку по зависимостям,
+/// когда для систем появится граф зависимостей.
+void insertSystem(std::vector<std::unique_ptr<abm::core::System>>& systems,
+                  std::vector<abm::core::SystemDescriptor>& places,
+                  const abm::core::SystemDescriptor& place,
+                  std::unique_ptr<abm::core::System> system)
+{
+  const auto position = std::find_if(places.begin(), places.end(),
+                                     [&](const abm::core::SystemDescriptor& existing)
+                                     {
+                                       return abm::core::runsEarlier(place, existing);
+                                     });
+
+  const auto index = static_cast<std::size_t>(position - places.begin());
+
+  places.insert(places.begin() + static_cast<std::ptrdiff_t>(index), place);
+  systems.insert(systems.begin() + static_cast<std::ptrdiff_t>(index), std::move(system));
+}
+
 } // namespace
 
 Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
 {
   abm::core::registry registry;
   abm::common::seedRandom(registry, plan.seed);
+  registry.ctx().emplace<abm::systems::MetricsCollector>();
 
   std::vector<abm::core::entity> agents;
   agents.reserve(static_cast<std::size_t>(plan.agentCount));
@@ -64,13 +92,27 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
 
   applyBindings(registry, plan, agents);
 
+  std::vector<abm::core::SystemDescriptor> systemPlaces = plan.systems;
   std::vector<std::unique_ptr<abm::core::System>> systems;
-  systems.reserve(plan.systems.size());
+  systems.reserve(plan.systems.size() + (plan.metrics.empty() ? 0u : 1u));
 
   for(const abm::core::SystemDescriptor& descriptor : plan.systems)
   {
     assert(descriptor.create != nullptr);
     systems.push_back(descriptor.create());
+  }
+
+  if(!plan.metrics.empty())
+  {
+    const abm::core::SystemDescriptor metricsPlace{
+      .name = "metrics",
+      .phase = abm::systems::MetricsSystem::PHASE,
+      .priority = abm::systems::MetricsSystem::PRIORITY,
+      .create = nullptr,
+    };
+
+    insertSystem(systems, systemPlaces, metricsPlace,
+                 std::make_unique<abm::systems::MetricsSystem>(plan.metrics));
   }
 
   return Simulation{std::move(registry), std::move(systems), plan.steps};

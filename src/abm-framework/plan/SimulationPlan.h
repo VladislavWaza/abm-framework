@@ -23,8 +23,9 @@ struct Binding : abm::core::FieldReference
 /// Метрика, разрешённая в поле компонента.
 struct MetricBinding : abm::core::FieldReference
 {
-  std::string column;      ///< Имя колонки в выводе.
-  std::string aggregation; ///< Имя агрегации.
+  std::string column;                                     ///< Имя колонки в выводе.
+  std::string aggregation;                                ///< Имя агрегации.
+  abm::core::AggregationDescriptor aggregationDescriptor; ///< Фабрика накопителя.
 }; // struct MetricBinding
 
 /// Что нужно построить и выполнить для этой симуляции.

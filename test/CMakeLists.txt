@@ -40,6 +40,10 @@ add_executable(sim_runtime_test sim_runtime_test.cpp)
 
 target_link_libraries(sim_runtime_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(metrics_test metrics_test.cpp)
+
+target_link_libraries(metrics_test PRIVATE abm-framework GTest::gtest_main)
+
 include(GoogleTest)
 gtest_discover_tests(ecs_core_test)
 gtest_discover_tests(reflection_test)
@@ -51,3 +55,4 @@ gtest_discover_tests(aggregation_test)
 gtest_discover_tests(random_test)
 gtest_discover_tests(bass_system_test)
 gtest_discover_tests(sim_runtime_test)
+gtest_discover_tests(metrics_test)

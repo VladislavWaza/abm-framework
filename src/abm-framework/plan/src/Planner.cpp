@@ -171,7 +171,10 @@ Planner::resolveMetric(const abm::config::Metric& metric,
 {
   const std::string label = "метрика \"" + metric.name + "\"";
 
-  if(descriptorsRegistry.getAggregationDescriptor(metric.type) == nullptr)
+  const abm::core::AggregationDescriptor* aggregationDescriptor =
+    descriptorsRegistry.getAggregationDescriptor(metric.type);
+
+  if(aggregationDescriptor == nullptr)
   {
     addError(label, "неизвестная агрегация: " + metric.type);
     return std::nullopt;
@@ -188,7 +191,7 @@ Planner::resolveMetric(const abm::config::Metric& metric,
     return std::nullopt;
   }
 
-  return MetricBinding{{match->component, match->field}, metric.name, metric.type};
+  return MetricBinding{{match->component, match->field}, metric.name, metric.type, *aggregationDescriptor};
 }
 
 void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, const abm::core::ModelDescriptor& model,

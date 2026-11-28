@@ -5,8 +5,8 @@ add_subdirectory(components)
 add_subdirectory(common)
 add_subdirectory(config)
 add_subdirectory(plan)
-add_subdirectory(sim)
 add_subdirectory(systems)
+add_subdirectory(sim)
 add_subdirectory(main)
 
 add_library(abm-framework STATIC
