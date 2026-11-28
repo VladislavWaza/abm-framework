@@ -10,6 +10,7 @@ add_subdirectory(main)
 
 add_library(abm-framework STATIC
   $<TARGET_OBJECTS:abm-core>
+  $<TARGET_OBJECTS:abm-common>
   $<TARGET_OBJECTS:abm-config>
   $<TARGET_OBJECTS:abm-plan>
   $<TARGET_OBJECTS:abm-register>

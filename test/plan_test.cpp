@@ -246,6 +246,19 @@ TEST_F(PlanTest, BuildsPlanForBassDescriptor)
   EXPECT_TRUE(plan.metrics.empty());
 }
 
+/// @brief Сид из конфига переносится в план.
+TEST_F(PlanTest, CopiesSeedFromConfigToPlan)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.seed = 42;
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+  EXPECT_EQ(std::uint64_t{42}, result.plan->seed);
+}
+
 /// @brief Системы плана упорядочены по фазе, внутри фазы — по приоритету.
 TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
 {

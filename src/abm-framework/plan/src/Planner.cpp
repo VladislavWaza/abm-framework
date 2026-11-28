@@ -222,6 +222,7 @@ PlanResult Planner::build(const abm::config::SimulationConfig& config,
   SimulationPlan plan;
   plan.agentCount = config.agents.count;
   plan.steps = config.time.steps;
+  plan.seed = static_cast<std::uint64_t>(config.seed);
 
   if(plan.agentCount < 1)
     addError("число агентов", "должно быть не меньше 1");
