@@ -396,6 +396,10 @@ SimulationConfig ConfigLoader::bindConfig(const std::map<std::string, Value>& ro
 
   const auto& output = getRequiredValue(root, OUTPUT_BLOCK).asMap();
   config.output.format = getRequiredValue(output, FORMAT_KEY).asText();
+
+  if(config.output.format != "csv")
+    addMessage("output.format", "поддерживается только csv");
+
   config.output.path = getRequiredValue(output, PATH_KEY).asText();
 
   if(const Value& metrics = getOptionalValue(root, METRICS_BLOCK); metrics.type() != Value::Type::Null)

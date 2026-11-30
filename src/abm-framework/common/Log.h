@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace abm::common
@@ -14,6 +15,26 @@ enum class LogLevel
   Info,    ///< Обычный ход работы.
   Debug    ///< Подробности для отладки.
 }; // enum class LogLevel
+
+/// Назвать уровень сообщения для вывода.
+/// @param level Уровень сообщения.
+/// @return Короткое имя уровня.
+inline std::string_view levelName(const LogLevel level)
+{
+  switch(level)
+  {
+    case LogLevel::Error:
+      return "error";
+    case LogLevel::Warning:
+      return "warning";
+    case LogLevel::Info:
+      return "info";
+    case LogLevel::Debug:
+      return "debug";
+  }
+
+  return "message";
+}
 
 /// Сообщение о найденной проблеме.
 struct Message
