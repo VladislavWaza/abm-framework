@@ -71,6 +71,11 @@ private:
                                              const std::vector<abm::core::ComponentDescriptor>& components,
                                              const abm::core::DescriptorRegistry& descriptorsRegistry);
 
+  /// Проверить и перенести популяцию в план.
+  /// @param agents Описание агентов из конфига.
+  /// @param plan[out] План, в который записывается число агентов.
+  void applyAgentsToPlan(const abm::config::AgentsConfig& agents, SimulationPlan& plan);
+
   /// Дополнить план составом модели и её биндингами.
   /// @param config Разобранный конфиг — источник параметров и метрик.
   /// @param model Дескриптор выбранной модели.

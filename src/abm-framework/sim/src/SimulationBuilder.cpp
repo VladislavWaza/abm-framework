@@ -72,12 +72,14 @@ void insertSystem(std::vector<std::unique_ptr<abm::core::System>>& systems,
 
 } // namespace
 
+// TODO(ABM_18): построение сети
 Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
 {
   abm::core::registry registry;
   abm::common::seedRandom(registry, plan.seed);
   registry.ctx().emplace<abm::systems::MetricsCollector>();
 
+  // TODO(ABM_21): применить группы из плана в построении симуляции
   std::vector<abm::core::entity> agents;
   agents.reserve(static_cast<std::size_t>(plan.agentCount));
 

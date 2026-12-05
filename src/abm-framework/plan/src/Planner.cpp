@@ -136,6 +136,7 @@ bool Planner::convertToField(const abm::config::Value& source, const std::string
 std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
                                                const std::vector<abm::core::ComponentDescriptor>& components)
 {
+  // TODO(ABM_14): разобрать {value, mode} и строки-выражения.
   const std::string label = "параметр \"" + std::string{key} + "\"";
   const std::optional<abm::core::FieldReference> match = resolveFieldReference(label, key, components);
 
@@ -194,6 +195,45 @@ Planner::resolveMetric(const abm::config::Metric& metric,
   return MetricBinding{{match->component, match->field}, metric.name, metric.type, *aggregationDescriptor};
 }
 
+void Planner::applyAgentsToPlan(const abm::config::AgentsConfig& agents, SimulationPlan& plan)
+{
+  if(agents.groups.empty())
+  {
+    plan.agentCount = agents.count;
+    return;
+  }
+
+  if(agents.count != 0)
+    addError("число агентов", "укажите count или groups, но не оба");
+
+  std::vector<std::string> names;
+  std::int64_t total = 0;
+
+  for(std::size_t index = 0; index < agents.groups.size(); ++index)
+  {
+    const abm::config::AgentGroupConfig& group = agents.groups[index];
+    const std::string label = "agents.groups[" + std::to_string(index) + ']';
+
+    if(group.count <= 0)
+      addError(label + ".count", "число агентов должно быть положительным");
+
+    for(const std::string& name : names)
+    {
+      if(name == group.name)
+      {
+        addError(label + ".name", "имя группы уже занято");
+        break;
+      }
+    }
+
+    names.push_back(group.name);
+    total += group.count;
+  }
+
+  // TODO(ABM_21): сохранить AgentGroupPlan и групповые bindings в SimulationPlan
+  plan.agentCount = total;
+}
+
 void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, const abm::core::ModelDescriptor& model,
                                const abm::core::DescriptorRegistry& descriptorsRegistry, SimulationPlan& plan)
 {
@@ -223,9 +263,14 @@ PlanResult Planner::build(const abm::config::SimulationConfig& config,
   PlanResult result;
 
   SimulationPlan plan;
-  plan.agentCount = config.agents.count;
   plan.steps = config.time.steps;
   plan.seed = static_cast<std::uint64_t>(config.seed);
+
+  applyAgentsToPlan(config.agents, plan);
+
+  // TODO(ABM_18): разрешить network.type в NetworkDescriptor и сохранить в SimulationPlan
+  if(config.output.format != "csv")
+    addError("output.format", "поддерживается только csv");
 
   if(plan.agentCount < 1)
     addError("число агентов", "должно быть не меньше 1");

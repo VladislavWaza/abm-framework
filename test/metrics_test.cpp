@@ -26,6 +26,8 @@ abm::config::SimulationConfig bassMetricsConfig()
   config.agents.count = 3;
   config.time.steps = 2;
   config.seed = 7;
+  config.output.format = "csv";
+  config.output.path = "out.csv";
   config.metrics.push_back(abm::config::Metric{
     .name = "fraction",
     .type = "mean",

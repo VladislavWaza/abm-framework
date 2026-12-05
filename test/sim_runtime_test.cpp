@@ -29,6 +29,8 @@ abm::config::SimulationConfig bassConfig()
   config.agents.count = 3;
   config.time.steps = 2;
   config.seed = 7;
+  config.output.format = "csv";
+  config.output.path = "out.csv";
   return config;
 }
 

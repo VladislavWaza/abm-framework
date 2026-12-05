@@ -63,17 +63,26 @@ private:
   Storage m_storage; ///< Что за значение.
 }; // class Value
 
-/// Узел конфига.
+/// Узел конфига: имя и дерево значений.
 struct Node
 {
   std::string type;                    ///< Имя, по которому узел находят.
   std::map<std::string, Value> params; ///< Значения узла по именам.
 }; // struct Node
 
+/// Описание группы агентов.
+struct AgentGroupConfig
+{
+  std::string name;                    ///< Имя группы.
+  std::int64_t count{};                ///< Число агентов в группе.
+  std::map<std::string, Value> params; ///< Переопределения параметров.
+}; // struct AgentGroupConfig
+
 /// Описание агентов.
 struct AgentsConfig
 {
-  std::int64_t count{}; ///< Число агентов.
+  std::int64_t count{};                 ///< Общее число агентов.
+  std::vector<AgentGroupConfig> groups; ///< Явные группы агентов.
 }; // struct AgentsConfig
 
 /// Описание времени.
@@ -90,6 +99,7 @@ struct OutputConfig
 }; // struct OutputConfig
 
 /// Описание метрики.
+// TODO(ABM_16): заменить Metric на выражение.
 struct Metric
 {
   std::string name;  ///< Имя метрики — заголовок колонки.
@@ -101,6 +111,7 @@ struct Metric
 struct SimulationConfig
 {
   Node model;                         ///< Правило принятия решения.
+  std::optional<Node> network;        ///< Структура взаимодействия.
   AgentsConfig agents;                ///< Популяция.
   TimeConfig time;                    ///< Горизонт моделирования.
   std::int64_t seed{};                ///< Сид генератора случайных чисел.

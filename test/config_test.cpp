@@ -78,6 +78,138 @@ output:
   EXPECT_FALSE(result.hasErrors());
 }
 
+/// @brief Группы агентов и сеть читаются как сырое дерево значений.
+TEST(Config, LoadsGroupsAndNetworkStructure)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model:
+  type: bass
+  params:
+    p: 0.03
+    q: {value: "0.38", mode: static}
+agents:
+  groups:
+    - name: innovators
+      count: 100
+      params:
+        p: {value: "normal(0.03, 0.01)", mode: static}
+    - name: imitators
+      count: 900
+      params:
+        q: {value: "0.38 + 0.01*step", mode: dynamic}
+network:
+  type: er
+  params: {mean_degree: 6}
+time: {steps: 10}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  ASSERT_TRUE(result.config.has_value());
+  const abm::config::SimulationConfig& config = *result.config;
+
+  ASSERT_EQ(2u, config.agents.groups.size());
+  EXPECT_EQ(std::int64_t{0}, config.agents.count);
+  EXPECT_EQ("innovators", config.agents.groups[0].name);
+  EXPECT_EQ(std::int64_t{100}, config.agents.groups[0].count);
+  EXPECT_EQ(abm::config::Value::Type::Map, config.model.params.at("q").type());
+  EXPECT_EQ(abm::config::Value::Type::Map, config.agents.groups[0].params.at("p").type());
+  EXPECT_EQ("dynamic", config.agents.groups[1].params.at("q").asMap().at("mode").asText());
+  ASSERT_TRUE(config.network.has_value());
+  EXPECT_EQ("er", config.network->type);
+  EXPECT_EQ(abm::config::Value::Type::Integer, config.network->params.at("mean_degree").type());
+}
+
+/// @brief Загрузчик принимает семантически неверные значения: их проверяет Planner.
+TEST(Config, AcceptsSemanticallyInvalidValues)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model:
+  type: bass
+  params:
+    p: {value: 0.03, mode: fast}
+agents:
+  count: 10
+  groups:
+    - {name: g, count: 10, params: {p: {value: 1, extra: 2}}}
+network: {type: er, params: {x: 1}}
+time: {steps: 1}
+output: {format: json, path: out/result.json}
+)");
+
+  ASSERT_TRUE(result.config.has_value());
+  EXPECT_FALSE(result.hasErrors());
+}
+
+/// @brief Пустой текст структурно недопустим.
+TEST(Config, RejectsEmptyText)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model: {type: ""}
+agents: {count: 1}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_TRUE(hasMessage(result, "model.type"));
+}
+
+/// @brief Группа без count — структурная ошибка.
+TEST(Config, RejectsGroupWithoutCount)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model: {type: bass}
+agents:
+  groups:
+    - {name: g}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_TRUE(hasMessage(result, "agents.groups[0].count"));
+}
+
+/// @brief groups должен быть списком.
+TEST(Config, RejectsGroupsThatIsNotAList)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model: {type: bass}
+agents:
+  groups: {}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_TRUE(hasMessage(result, "agents.groups"));
+}
+
+/// @brief network требует type.
+TEST(Config, RejectsNetworkWithoutType)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+network: {params: {mean_degree: 6}}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_TRUE(hasMessage(result, "network.type"));
+}
+
+/// @brief params сети должен быть словарём.
+TEST(Config, RejectsNetworkParamsThatIsNotMap)
+{
+  const abm::config::LoadResult result = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+network: {type: er, params: []}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_TRUE(hasMessage(result, "network.params"));
+}
+
 /// @brief Значение из конфига сохраняется деревом: числа, строка, список и словарь.
 TEST(Config, KeepsValueTree)
 {
@@ -116,7 +248,7 @@ output: {format: csv, path: out/bass.csv}
 TEST(Config, RejectsUnknownTopLevelBlock)
 {
   const abm::config::LoadResult result = loadText(R"(
-network: {type: small_world}
+memory: {type: small_world}
 model: {type: bass}
 agents: {count: 1}
 time: {steps: 1}
@@ -124,20 +256,22 @@ output: {format: csv, path: out/bass.csv}
 )");
 
   EXPECT_FALSE(result.config.has_value());
-  EXPECT_TRUE(hasMessage(result, "network"));
+  EXPECT_TRUE(hasMessage(result, "memory"));
 }
 
-/// @brief Неизвестный ключ внутри блока — ошибка.
-TEST(Config, RejectsUnknownKeyInsideBlock)
+/// @brief Неизвестный ключ внутри группы — ошибка.
+TEST(Config, RejectsUnknownKeyInGroup)
 {
   const abm::config::LoadResult result = loadText(R"(
 model: {type: bass}
-agents: {count: 1, groups: {}}
+agents:
+  groups:
+    - {name: g, count: 1, weight: 2}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "agents.groups"));
+  EXPECT_TRUE(hasMessage(result, "agents.groups[0].weight"));
 }
 
 /// @brief Неизвестный ключ в узле — ошибка.

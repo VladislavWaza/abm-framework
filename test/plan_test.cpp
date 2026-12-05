@@ -58,6 +58,8 @@ abm::config::SimulationConfig configFor(const std::string& modelType)
   config.model.type = modelType;
   config.agents.count = 1;
   config.time.steps = 1;
+  config.output.format = "csv";
+  config.output.path = "out.csv";
   return config;
 }
 
@@ -555,6 +557,69 @@ TEST_F(PlanTest, PassesBufferedComponentsIntoPlan)
   ASSERT_TRUE(result.plan.has_value());
   ASSERT_EQ(1u, result.plan->buffered.size());
   EXPECT_EQ(entt::type_hash<abm::components::State>::value(), result.plan->buffered[0]);
+}
+
+/// @brief count и groups одновременно — ошибка плана.
+TEST_F(PlanTest, RejectsCountAndGroupsTogether)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.agents.count = 10;
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 10});
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_TRUE(hasError(result, "число агентов"));
+}
+
+/// @brief Неположительный размер группы — ошибка плана.
+TEST_F(PlanTest, RejectsNonPositiveGroupCount)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.agents.count = 0;
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 0});
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_TRUE(hasError(result, "agents.groups[0].count"));
+}
+
+/// @brief Имена групп должны быть уникальны.
+TEST_F(PlanTest, RejectsDuplicateGroupName)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.agents.count = 0;
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 1});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 1});
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_TRUE(hasError(result, "agents.groups[1].name"));
+}
+
+/// @brief Группы задают общее число агентов суммой.
+TEST_F(PlanTest, SumsGroupCountsIntoAgentCount)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.agents.count = 0;
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "a", .count = 2});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "b", .count = 3});
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+  EXPECT_EQ(std::int64_t{5}, result.plan->agentCount);
+}
+
+/// @brief Неподдерживаемый формат вывода — ошибка плана.
+TEST_F(PlanTest, RejectsUnsupportedOutputFormat)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.output.format = "json";
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_TRUE(hasError(result, "output.format"));
 }
 
 } // namespace

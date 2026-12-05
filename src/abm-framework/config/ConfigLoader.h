@@ -84,6 +84,16 @@ private:
   /// Взять значение узла по ключу: отсутствующий ключ даёт пустое значение.
   static Value getOptionalValue(const std::map<std::string, Value>& node, std::string_view key);
 
+  /// Собрать узел конфига из прочитанных полей.
+  /// @param node Прочитанные поля механизма.
+  /// @return Узел с именем и деревом значений.
+  static Node makeNode(const std::map<std::string, Value>& node);
+
+  /// Собрать группы агентов из прочитанного списка.
+  /// @param items Элементы списка групп.
+  /// @return Группы агентов.
+  static std::vector<AgentGroupConfig> makeAgentGroups(const std::vector<Value>& items);
+
   /// Собрать метрики из прочитанного списка.
   std::vector<Metric> getMetrics(const std::vector<Value>& items);
 

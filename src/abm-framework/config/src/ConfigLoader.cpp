@@ -44,6 +44,7 @@ namespace
 // Имена блоков и ключей конфига.
 constexpr std::string_view MODEL_BLOCK = "model";
 constexpr std::string_view AGENTS_BLOCK = "agents";
+constexpr std::string_view NETWORK_BLOCK = "network";
 constexpr std::string_view TIME_BLOCK = "time";
 constexpr std::string_view SEED_KEY = "seed";
 constexpr std::string_view OUTPUT_BLOCK = "output";
@@ -53,6 +54,7 @@ constexpr std::string_view TYPE_KEY = "type";
 constexpr std::string_view PARAMS_KEY = "params";
 constexpr std::string_view NAME_KEY = "name";
 constexpr std::string_view COUNT_KEY = "count";
+constexpr std::string_view GROUPS_KEY = "groups";
 constexpr std::string_view STEPS_KEY = "steps";
 constexpr std::string_view FORMAT_KEY = "format";
 constexpr std::string_view PATH_KEY = "path";
@@ -175,8 +177,15 @@ std::vector<FieldDescriptor> getConfigDescriptor()
     FieldDescriptor{.name = PARAMS_KEY, .node = ScalarDescriptor{Value::Type::Map}},
   };
 
-  const std::vector<FieldDescriptor> AGENT_FIELDS{
+  const std::vector<FieldDescriptor> GROUP_FIELDS{
+    FieldDescriptor{.name = NAME_KEY, .required = true, .node = ScalarDescriptor{Value::Type::Text}},
     FieldDescriptor{.name = COUNT_KEY, .required = true, .node = ScalarDescriptor{Value::Type::Integer}},
+    FieldDescriptor{.name = PARAMS_KEY, .node = ScalarDescriptor{Value::Type::Map}},
+  };
+
+  const std::vector<FieldDescriptor> AGENT_FIELDS{
+    FieldDescriptor{.name = COUNT_KEY, .node = ScalarDescriptor{Value::Type::Integer}},
+    FieldDescriptor{.name = GROUPS_KEY, .node = SequenceDescriptor{.element = GROUP_FIELDS}},
   };
 
   const std::vector<FieldDescriptor> TIME_FIELDS{
@@ -197,6 +206,7 @@ std::vector<FieldDescriptor> getConfigDescriptor()
   return {
     FieldDescriptor{.name = MODEL_BLOCK, .required = true, .node = MappingDescriptor{.fields = NODE_FIELDS}},
     FieldDescriptor{.name = AGENTS_BLOCK, .required = true, .node = MappingDescriptor{.fields = AGENT_FIELDS}},
+    FieldDescriptor{.name = NETWORK_BLOCK, .node = MappingDescriptor{.fields = NODE_FIELDS}},
     FieldDescriptor{.name = TIME_BLOCK, .required = true, .node = MappingDescriptor{.fields = TIME_FIELDS}},
     FieldDescriptor{.name = SEED_KEY, .node = ScalarDescriptor{Value::Type::Integer}},
     FieldDescriptor{.name = OUTPUT_BLOCK, .required = true, .node = MappingDescriptor{.fields = OUTPUT_FIELDS}},
@@ -350,6 +360,39 @@ Value ConfigLoader::getOptionalValue(const std::map<std::string, Value>& node, c
   return value == node.end() ? Value{} : value->second;
 }
 
+Node ConfigLoader::makeNode(const std::map<std::string, Value>& node)
+{
+  Node result;
+  result.type = getRequiredValue(node, TYPE_KEY).asText();
+
+  if(const Value& params = getOptionalValue(node, PARAMS_KEY); params.type() != Value::Type::Null)
+    result.params = params.asMap();
+
+  return result;
+}
+
+std::vector<AgentGroupConfig> ConfigLoader::makeAgentGroups(const std::vector<Value>& items)
+{
+  std::vector<AgentGroupConfig> groups;
+  groups.reserve(items.size());
+
+  for(const Value& item : items)
+  {
+    const auto& node = item.asMap();
+
+    AgentGroupConfig group;
+    group.name = getRequiredValue(node, NAME_KEY).asText();
+    group.count = getRequiredValue(node, COUNT_KEY).asInteger();
+
+    if(const Value& params = getOptionalValue(node, PARAMS_KEY); params.type() != Value::Type::Null)
+      group.params = params.asMap();
+
+    groups.push_back(std::move(group));
+  }
+
+  return groups;
+}
+
 std::vector<Metric> ConfigLoader::getMetrics(const std::vector<Value>& items)
 {
   std::vector<Metric> metrics;
@@ -382,13 +425,21 @@ SimulationConfig ConfigLoader::bindConfig(const std::map<std::string, Value>& ro
 {
   SimulationConfig config;
 
-  const auto& model = getRequiredValue(root, MODEL_BLOCK).asMap();
-  config.model.type = getRequiredValue(model, TYPE_KEY).asText();
+  config.model = makeNode(getRequiredValue(root, MODEL_BLOCK).asMap());
 
-  if(const Value& params = getOptionalValue(model, PARAMS_KEY); params.type() != Value::Type::Null)
-    config.model.params = params.asMap();
+  const auto& agents = getRequiredValue(root, AGENTS_BLOCK).asMap();
+  const Value count = getOptionalValue(agents, COUNT_KEY);
+  const Value groups = getOptionalValue(agents, GROUPS_KEY);
 
-  config.agents.count = getRequiredValue(getRequiredValue(root, AGENTS_BLOCK).asMap(), COUNT_KEY).asInteger();
+  if(count.type() != Value::Type::Null)
+    config.agents.count = count.asInteger();
+
+  if(groups.type() != Value::Type::Null)
+    config.agents.groups = makeAgentGroups(groups.asList());
+
+  if(const Value& network = getOptionalValue(root, NETWORK_BLOCK); network.type() != Value::Type::Null)
+    config.network = makeNode(network.asMap());
+
   config.time.steps = getRequiredValue(getRequiredValue(root, TIME_BLOCK).asMap(), STEPS_KEY).asInteger();
 
   if(const Value& seed = getOptionalValue(root, SEED_KEY); seed.type() != Value::Type::Null)
@@ -396,10 +447,6 @@ SimulationConfig ConfigLoader::bindConfig(const std::map<std::string, Value>& ro
 
   const auto& output = getRequiredValue(root, OUTPUT_BLOCK).asMap();
   config.output.format = getRequiredValue(output, FORMAT_KEY).asText();
-
-  if(config.output.format != "csv")
-    addMessage("output.format", "поддерживается только csv");
-
   config.output.path = getRequiredValue(output, PATH_KEY).asText();
 
   if(const Value& metrics = getOptionalValue(root, METRICS_BLOCK); metrics.type() != Value::Type::Null)
