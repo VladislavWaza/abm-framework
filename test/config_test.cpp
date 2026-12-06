@@ -81,7 +81,7 @@ output:
 /// @brief Группы агентов и сеть читаются как сырое дерево значений.
 TEST(Config, LoadsGroupsAndNetworkStructure)
 {
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult result = loadText(R"YAML(
 model:
   type: bass
   params:
@@ -102,7 +102,7 @@ network:
   params: {mean_degree: 6}
 time: {steps: 10}
 output: {format: csv, path: out/bass.csv}
-)");
+)YAML");
 
   ASSERT_TRUE(result.config.has_value());
   const abm::config::SimulationConfig& config = *result.config;

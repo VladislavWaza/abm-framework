@@ -564,7 +564,7 @@ TEST_F(PlanTest, RejectsCountAndGroupsTogether)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.agents.count = 10;
-  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 10});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 10, .params = {}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -576,7 +576,7 @@ TEST_F(PlanTest, RejectsNonPositiveGroupCount)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.agents.count = 0;
-  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 0});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 0, .params = {}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -588,8 +588,8 @@ TEST_F(PlanTest, RejectsDuplicateGroupName)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.agents.count = 0;
-  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 1});
-  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 1});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 1, .params = {}});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "g", .count = 1, .params = {}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -601,8 +601,8 @@ TEST_F(PlanTest, SumsGroupCountsIntoAgentCount)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.agents.count = 0;
-  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "a", .count = 2});
-  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "b", .count = 3});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "a", .count = 2, .params = {}});
+  config.agents.groups.push_back(abm::config::AgentGroupConfig{.name = "b", .count = 3, .params = {}});
 
   const abm::plan::PlanResult result = build(config);
 
