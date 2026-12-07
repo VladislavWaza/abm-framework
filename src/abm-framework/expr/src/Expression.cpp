@@ -99,18 +99,18 @@ core::Value binary(const char op, const core::Value& left, const core::Value& ri
 /// @return Значение узла.
 core::Value evaluateNode(const Expression::Node& node, const EvalContext& context)
 {
-  switch(node.kind)
+  switch(node.type)
   {
-    case Expression::Node::Kind::Literal:
+    case Expression::Node::Type::Literal:
       return node.literal;
 
-    case Expression::Node::Kind::Field:
+    case Expression::Node::Type::Field:
       return context.field(node.field);
 
-    case Expression::Node::Kind::Step:
+    case Expression::Node::Type::Step:
       return context.step();
 
-    case Expression::Node::Kind::Unary:
+    case Expression::Node::Type::Unary:
     {
       const core::Value value = evaluateNode(*node.args.front(), context);
 
@@ -123,10 +123,10 @@ core::Value evaluateNode(const Expression::Node& node, const EvalContext& contex
       return -asInteger(value);
     }
 
-    case Expression::Node::Kind::Binary:
+    case Expression::Node::Type::Binary:
       return binary(node.op, evaluateNode(*node.args[0], context), evaluateNode(*node.args[1], context));
 
-    case Expression::Node::Kind::Call:
+    case Expression::Node::Type::Call:
       assert(false);
       return 0.0;
   }
@@ -138,14 +138,14 @@ core::Value evaluateNode(const Expression::Node& node, const EvalContext& contex
 /// Проверить, использует ли узел поля.
 /// @param node Узел AST.
 /// @return true, если есть обращение к полю.
-bool usesFields(const Expression::Node& node)
+bool nodeUsesFields(const Expression::Node& node)
 {
-  if(node.kind == Expression::Node::Kind::Field)
+  if(node.type == Expression::Node::Type::Field)
     return true;
 
   for(const auto& arg : node.args)
   {
-    if(usesFields(*arg))
+    if(nodeUsesFields(*arg))
       return true;
   }
 
@@ -155,14 +155,14 @@ bool usesFields(const Expression::Node& node)
 /// Проверить, использует ли узел step.
 /// @param node Узел AST.
 /// @return true, если есть обращение к step.
-bool usesStep(const Expression::Node& node)
+bool nodeUsesStep(const Expression::Node& node)
 {
-  if(node.kind == Expression::Node::Kind::Step)
+  if(node.type == Expression::Node::Type::Step)
     return true;
 
   for(const auto& arg : node.args)
   {
-    if(usesStep(*arg))
+    if(nodeUsesStep(*arg))
       return true;
   }
 
@@ -172,38 +172,65 @@ bool usesStep(const Expression::Node& node)
 /// Проверить, содержит ли узел вызов.
 /// @param node Узел AST.
 /// @return true, если есть вызов.
-bool usesCalls(const Expression::Node& node)
+bool nodeUsesCalls(const Expression::Node& node)
 {
-  if(node.kind == Expression::Node::Kind::Call)
+  if(node.type == Expression::Node::Type::Call)
     return true;
 
   for(const auto& arg : node.args)
   {
-    if(usesCalls(*arg))
+    if(nodeUsesCalls(*arg))
       return true;
   }
 
   return false;
 }
 
+/// Контекст, запрещающий чтение полей и step.
+class ConstantContext final : public EvalContext
+{
+public:
+  core::Value field(const core::FieldReference&) const override
+  {
+    assert(false);
+    return core::Value{0.0};
+  }
+
+  std::int64_t step() const override
+  {
+    assert(false);
+    return 0;
+  }
+}; // class ConstantContext
+
 } // namespace
 
-Expression::Expression(std::shared_ptr<const Node> root, const bool usesFieldsFlag, const bool usesStepFlag,
-                       const bool usesCallsFlag)
+Expression::Expression(std::shared_ptr<const Node> root)
   : m_root{std::move(root)}
-  , m_usesFields{usesFieldsFlag}
-  , m_usesStep{usesStepFlag}
-  , m_usesCalls{usesCallsFlag}
 {
+  if(m_root)
+  {
+    m_usesFields = nodeUsesFields(*m_root);
+    m_usesStep = nodeUsesStep(*m_root);
+    m_usesCalls = nodeUsesCalls(*m_root);
+  }
 }
 
 std::shared_ptr<const Expression> Expression::literal(core::Value value)
 {
   auto node = std::make_shared<Node>();
-  node->kind = Node::Kind::Literal;
+  node->type = Node::Type::Literal;
   node->literal = std::move(value);
 
-  return std::shared_ptr<const Expression>{new Expression{std::move(node), false, false, false}};
+  return std::shared_ptr<const Expression>{new Expression{std::move(node)}};
+}
+
+core::Value Expression::evaluate() const
+{
+  assert(m_root != nullptr);
+  assert(!m_usesFields && !m_usesStep && !m_usesCalls);
+
+  return evaluateNode(*m_root, ConstantContext{});
 }
 
 core::Value Expression::evaluate(const EvalContext& context) const

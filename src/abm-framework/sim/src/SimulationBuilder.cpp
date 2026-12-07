@@ -47,7 +47,8 @@ void applyStaticBindings(abm::core::registry& registry, const abm::plan::Simulat
       assert(instance != nullptr);
 
       entt::meta_any component = componentType.from_void(instance);
-      const bool written = abm::core::metaSetValue(component, binding.field, value);
+      assert(binding.write != nullptr);
+      const bool written = binding.write(component, binding.field, value);
       assert(written);
       static_cast<void>(written);
     }

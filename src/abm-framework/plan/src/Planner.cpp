@@ -1,6 +1,8 @@
 #include "plan/Planner.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,20 +39,23 @@ bool fitsIntegral(const std::int64_t value, const entt::meta_type& fieldType)
   return value >= -limit && value < limit;
 }
 
-/// Контекст для вычисления static-выражений: поля и step в них запрещены.
-class StaticContext final : public abm::expr::EvalContext
+/// Преобразовать скаляр конфига в значение выражения.
+/// @param source Значение из конфига.
+/// @return Значение или nullopt для не-скаляра.
+std::optional<core::Value> coreValue(const abm::config::Value& source)
 {
-public:
-  core::Value field(const core::FieldReference&) const override
+  switch(source.type())
   {
-    return core::Value{0.0};
+    case abm::config::Value::Type::Boolean:
+      return core::Value{source.asBoolean()};
+    case abm::config::Value::Type::Integer:
+      return core::Value{source.asInteger()};
+    case abm::config::Value::Type::Real:
+      return core::Value{source.asReal()};
+    default:
+      return std::nullopt;
   }
-
-  std::int64_t step() const override
-  {
-    return 0;
-  }
-}; // class StaticContext
+}
 
 } // namespace
 
@@ -64,18 +69,35 @@ void Planner::addWarning(const std::string_view label, const std::string_view te
   m_messages.push_back(abm::common::Message{abm::common::LogLevel::Warning, joinLabelAndText(label, text)});
 }
 
-std::optional<abm::core::FieldReference> Planner::resolveFieldReference(
-  const std::string_view label, const std::string_view fieldName,
-  const std::vector<abm::core::ComponentDescriptor>& components)
+std::vector<abm::core::FieldReference> Planner::findFieldReferences(
+  const std::string_view fieldName, const std::vector<abm::core::ComponentDescriptor>& components) const
 {
   const entt::id_type fieldId = entt::hashed_string::value(fieldName.data(), fieldName.size());
   std::vector<abm::core::FieldReference> matches;
 
   for(const abm::core::ComponentDescriptor& component : components)
   {
-    if(entt::resolve(component.id).data(fieldId))
-      matches.push_back(abm::core::FieldReference{.component = component.id, .field = fieldId});
+    const entt::meta_data data = entt::resolve(component.id).data(fieldId);
+
+    if(data)
+    {
+      matches.push_back(abm::core::FieldReference{
+        .component = component.id,
+        .field = fieldId,
+        .read = abm::core::readerFor(data.type()),
+        .write = abm::core::writerFor(data.type()),
+      });
+    }
   }
+
+  return matches;
+}
+
+std::optional<abm::core::FieldReference> Planner::resolveFieldReference(
+  const std::string_view label, const std::string_view fieldName,
+  const std::vector<abm::core::ComponentDescriptor>& components)
+{
+  const std::vector<abm::core::FieldReference> matches = findFieldReferences(fieldName, components);
 
   if(matches.empty())
   {
@@ -102,45 +124,85 @@ std::optional<abm::core::FieldReference> Planner::resolveFieldReference(
   return matches.front();
 }
 
-bool Planner::convertToField(const abm::config::Value& source, const std::string_view label,
-                             const entt::meta_type& fieldType, entt::meta_any& out)
+bool Planner::convertToField(const abm::core::Value& source, const std::string_view label,
+                             const entt::meta_type& fieldType, abm::core::Value& out)
 {
-  std::optional<entt::meta_any> converted;
-
   if(fieldType.info() == entt::type_id<bool>())
   {
-    if(const std::optional<bool> value = source.toBoolean(); value)
-      converted = entt::meta_any{*value};
-  }
-  else if(fieldType.is_integral())
-  {
-    if(const std::optional<std::int64_t> value = source.toInteger(); value && fitsIntegral(*value, fieldType))
+    if(const auto* value = std::get_if<bool>(&source))
     {
-      if(source.isFractional())
+      out = *value;
+      return true;
+    }
+
+    if(const auto* integer = std::get_if<std::int64_t>(&source); integer != nullptr && (*integer == 0 || *integer == 1))
+    {
+      out = *integer == 1;
+      return true;
+    }
+
+    if(const auto* real = std::get_if<double>(&source); real != nullptr && (*real == 0.0 || *real == 1.0))
+    {
+      out = *real == 1.0;
+      return true;
+    }
+
+    addError(label, "значение несовместимо с логическим полем");
+    return false;
+  }
+
+  if(fieldType.is_integral())
+  {
+    std::int64_t value{};
+
+    if(const auto* integer = std::get_if<std::int64_t>(&source))
+    {
+      value = *integer;
+    }
+    else if(const auto* real = std::get_if<double>(&source))
+    {
+      if(!std::isfinite(*real) ||
+         *real < static_cast<double>(std::numeric_limits<std::int64_t>::min()) ||
+         *real >= static_cast<double>(std::numeric_limits<std::int64_t>::max()))
+      {
+        addError(label, "значение вне диапазона целого поля");
+        return false;
+      }
+
+      if(*real != std::trunc(*real))
         addWarning(label, "дробная часть отброшена");
 
-      converted = entt::meta_any{*value};
+      value = static_cast<std::int64_t>(*real);
     }
-  }
-  else if(fieldType.is_arithmetic())
-  {
-    if(const std::optional<double> value = source.toReal(); value)
-      converted = entt::meta_any{*value};
-  }
-  else
-  {
-    addError(label, "тип поля не поддерживается конфигом");
-    return false;
+    else
+    {
+      value = std::get<bool>(source) ? 1 : 0;
+    }
+
+    if(!fitsIntegral(value, fieldType))
+    {
+      addError(label, "значение вне диапазона целого поля");
+      return false;
+    }
+
+    out = value;
+    return true;
   }
 
-  if(!converted || !converted->allow_cast(fieldType))
+  if(fieldType.is_arithmetic())
   {
-    addError(label, "значение несовместимо с типом поля");
-    return false;
+    if(const auto* real = std::get_if<double>(&source))
+      out = *real;
+    else if(const auto* integer = std::get_if<std::int64_t>(&source))
+      out = static_cast<double>(*integer);
+    else
+      out = std::get<bool>(source) ? 1.0 : 0.0;
+
+    return true;
   }
 
-  out = std::move(*converted);
-  return true;
+  addError(label, "тип поля не поддерживается конфигом");
+  return false;
 }
 
 std::optional<Planner::ParsedParam> Planner::parseParamSpec(const abm::config::Value& source,
@@ -196,6 +258,12 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
   if(!match)
     return std::nullopt;
 
+  if(match->write == nullptr)
+  {
+    addError(label, "тип поля не поддерживается параметрами");
+    return std::nullopt;
+  }
+
   const entt::meta_data field = entt::resolve(match->component).data(match->field);
 
   if(field.is_const())
@@ -222,7 +290,10 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
     const abm::expr::ParseResult parsed = abm::expr::ExpressionParser::parse(
       spec->value.asText(), [&](const std::string_view name)
       {
-        return resolveFieldReference(label, name, components);
+        const auto matches = findFieldReferences(name, components);
+        return matches.size() == 1u && matches.front().read != nullptr
+                 ? std::optional<abm::core::FieldReference>{matches.front()}
+                 : std::nullopt;
       });
 
     if(!parsed.expression)
@@ -235,12 +306,20 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
   }
   else
   {
-    entt::meta_any converted;
+    const std::optional<abm::core::Value> source = coreValue(spec->value);
 
-    if(!convertToField(spec->value, label, field.type(), converted))
+    if(!source)
+    {
+      addError(label, "ожидается скаляр или строка-выражение");
+      return std::nullopt;
+    }
+
+    abm::core::Value converted;
+
+    if(!convertToField(*source, label, field.type(), converted))
       return std::nullopt;
 
-    expression = abm::expr::Expression::literal(abm::core::metaValue(converted));
+    expression = abm::expr::Expression::literal(converted);
   }
 
   if(expression->usesCalls())
@@ -257,17 +336,15 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
 
   if(spec->mode == BindingMode::Static)
   {
-    const StaticContext context;
-    const abm::core::Value value = expression->evaluate(context);
+    abm::core::Value converted;
 
-    if(!abm::core::metaAnyFromValue(value, field.type()))
-    {
-      addError(label, "значение несовместимо с типом поля");
+    if(!convertToField(expression->evaluate(), label, field.type(), converted))
       return std::nullopt;
-    }
+
+    expression = abm::expr::Expression::literal(converted);
   }
 
-  return Binding{{match->component, match->field}, expression, spec->mode};
+  return Binding{*match, expression, spec->mode};
 }
 
 std::optional<MetricBinding>

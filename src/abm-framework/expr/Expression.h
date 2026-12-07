@@ -18,6 +18,11 @@ public:
   Expression(const Expression&) = default;
   Expression& operator=(const Expression&) = default;
 
+  /// Вычислить выражение без контекста.
+  /// @return Значение константного выражения.
+  /// @note Допустимо только для выражений без полей, step и вызовов.
+  [[nodiscard]] core::Value evaluate() const;
+
   /// Вычислить выражение.
   /// @param context Контекст вычисления.
   /// @return Значение выражения.
@@ -36,7 +41,7 @@ public:
   [[nodiscard]] static std::shared_ptr<const Expression> literal(core::Value value);
 
 private:
-  Expression(std::shared_ptr<const Node> root, bool usesFields, bool usesStep, bool usesCalls);
+  explicit Expression(std::shared_ptr<const Node> root);
 
   std::shared_ptr<const Node> m_root;
   bool m_usesFields{false};

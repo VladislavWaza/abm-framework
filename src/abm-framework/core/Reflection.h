@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cassert>
 #include <optional>
 
 #include <entt/entt.hpp>
@@ -18,11 +19,18 @@ enum class FieldAccess
   ReadWrite ///< И конфиг, и статистика.
 }; // enum class FieldAccess
 
+/// Читатель значения поля из мета-обёртки.
+using FieldReader = Value (*)(const entt::meta_any&);
+/// Писатель значения поля в мета-обёртку.
+using FieldWriter = bool (*)(entt::meta_any&, entt::id_type, const Value&);
+
 /// Поле компонента, найденное по имени: где искать значение.
 struct FieldReference
 {
-  entt::id_type component; ///< Тип компонента.
-  entt::id_type field;     ///< Имя поля в мете компонента.
+  entt::id_type component;      ///< Тип компонента.
+  entt::id_type field;          ///< Имя поля в мете компонента.
+  FieldReader read{nullptr};    ///< Чтение значения поля.
+  FieldWriter write{nullptr};   ///< Запись значения поля.
 }; // struct FieldReference
 
 /// Ключ свойства «право поля» в мете: единственное место, знающее имя свойства.
@@ -90,62 +98,111 @@ template<typename T>
   return data && data.set(entt::meta_handle{component}, value);
 }
 
-/// Преобразовать значение поля из мета-обёртки в общее значение.
+/// Прочитать bool-поле.
 /// @param value Значение поля.
-/// @return Значение bool/int64/double; при неизвестном типе — 0.0.
-[[nodiscard]] inline Value metaValue(const entt::meta_any& value)
+/// @return Значение bool.
+[[nodiscard]] inline Value readBoolean(const entt::meta_any& value)
 {
-  if(value.type().info() == entt::type_id<bool>())
-    return value.cast<bool>();
-
-  if(value.type().is_integral())
-  {
-    entt::meta_any converted = value;
-
-    if(converted.allow_cast<std::int64_t>())
-      return converted.cast<std::int64_t>();
-  }
-
-  if(value.type().is_arithmetic())
-  {
-    entt::meta_any converted = value;
-
-    if(converted.allow_cast<double>())
-      return converted.cast<double>();
-  }
-
-  return Value{0.0};
+  return Value{value.cast<bool>()};
 }
 
-/// Преобразовать общее значение в мета-обёртку заданного типа поля.
-/// @param value Общее значение.
+/// Прочитать целое поле.
+/// @param value Значение поля.
+/// @return Значение int64.
+[[nodiscard]] inline Value readInteger(const entt::meta_any& value)
+{
+  entt::meta_any converted = value;
+  const bool allowed = converted.allow_cast<std::int64_t>();
+  assert(allowed);
+  static_cast<void>(allowed);
+  return Value{converted.cast<std::int64_t>()};
+}
+
+/// Прочитать вещественное поле.
+/// @param value Значение поля.
+/// @return Значение double.
+[[nodiscard]] inline Value readReal(const entt::meta_any& value)
+{
+  entt::meta_any converted = value;
+  const bool allowed = converted.allow_cast<double>();
+  assert(allowed);
+  static_cast<void>(allowed);
+  return Value{converted.cast<double>()};
+}
+
+/// Выбрать reader под тип поля.
 /// @param fieldType Тип поля.
-/// @return Мета-значение или nullopt, если преобразование невозможно.
-[[nodiscard]] inline std::optional<entt::meta_any> metaAnyFromValue(const Value& value,
-                                                                    const entt::meta_type& fieldType)
+/// @return Reader или nullptr для неподдерживаемого типа.
+[[nodiscard]] inline FieldReader readerFor(const entt::meta_type& fieldType)
 {
-  entt::meta_any converted = std::visit([](const auto& item) { return entt::meta_any{item}; }, value);
+  if(fieldType.info() == entt::type_id<bool>())
+    return &readBoolean;
 
-  if(!converted.allow_cast(fieldType))
-    return std::nullopt;
+  if(fieldType.is_integral())
+    return &readInteger;
 
-  return converted;
+  if(fieldType.is_arithmetic())
+    return &readReal;
+
+  return nullptr;
 }
 
-/// Записать общее значение в поле компонента.
-/// @param component Компонент как meta_any.
+/// Записать bool-поле.
+/// @param component Компонент.
 /// @param field Идентификатор поля.
-/// @param value Общее значение.
-/// @return true, если поле найдено и значение приведено к его типу.
-[[nodiscard]] inline bool metaSetValue(entt::meta_any& component, const entt::id_type field, const Value& value)
+/// @param value Значение.
+/// @return true при успешной записи.
+[[nodiscard]] inline bool writeBoolean(entt::meta_any& component, const entt::id_type field, const Value& value)
 {
-  const entt::meta_data data = component.type().data(field);
+  const auto* flag = std::get_if<bool>(&value);
+  return flag && metaSet(component, field, entt::meta_any{*flag});
+}
 
-  if(!data)
-    return false;
+/// Записать целое поле.
+/// @param component Компонент.
+/// @param field Идентификатор поля.
+/// @param value Значение.
+/// @return true при успешной записи.
+[[nodiscard]] inline bool writeInteger(entt::meta_any& component, const entt::id_type field, const Value& value)
+{
+  const auto* integer = std::get_if<std::int64_t>(&value);
+  return integer && metaSet(component, field, entt::meta_any{*integer});
+}
 
-  const std::optional<entt::meta_any> converted = metaAnyFromValue(value, data.type());
-  return converted && data.set(entt::meta_handle{component}, *converted);
+/// Записать вещественное поле.
+/// @param component Компонент.
+/// @param field Идентификатор поля.
+/// @param value Значение.
+/// @return true при успешной записи.
+[[nodiscard]] inline bool writeReal(entt::meta_any& component, const entt::id_type field, const Value& value)
+{
+  if(const auto* real = std::get_if<double>(&value))
+    return metaSet(component, field, entt::meta_any{*real});
+
+  if(const auto* integer = std::get_if<std::int64_t>(&value))
+    return metaSet(component, field, entt::meta_any{static_cast<double>(*integer)});
+
+  if(const auto* flag = std::get_if<bool>(&value))
+    return metaSet(component, field, entt::meta_any{*flag ? 1.0 : 0.0});
+
+  return false;
+}
+
+/// Выбрать writer под тип поля.
+/// @param fieldType Тип поля.
+/// @return Writer или nullptr для неподдерживаемого типа.
+[[nodiscard]] inline FieldWriter writerFor(const entt::meta_type& fieldType)
+{
+  if(fieldType.info() == entt::type_id<bool>())
+    return &writeBoolean;
+
+  if(fieldType.is_integral())
+    return &writeInteger;
+
+  if(fieldType.is_arithmetic())
+    return &writeReal;
+
+  return nullptr;
 }
 
 } // namespace abm::core

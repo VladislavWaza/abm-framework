@@ -20,6 +20,7 @@ void DynamicParamsSystem::run(abm::core::registry& registry)
   if(m_bindings.empty())
     return;
 
+  // TODO(ABM_21): брать агентов из AgentGroups, а не из первого storage binding.
   auto* firstStorage = registry.storage(m_bindings.front().component);
   assert(firstStorage != nullptr);
 
@@ -46,7 +47,8 @@ void DynamicParamsSystem::run(abm::core::registry& registry)
       assert(instance != nullptr);
 
       entt::meta_any component = entt::resolve(binding.component).from_void(instance);
-      const bool written = abm::core::metaSetValue(component, binding.field, m_values[index]);
+      assert(binding.write != nullptr);
+      const bool written = binding.write(component, binding.field, m_values[index]);
       assert(written);
       static_cast<void>(written);
     }

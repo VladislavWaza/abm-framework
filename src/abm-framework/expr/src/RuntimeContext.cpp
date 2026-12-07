@@ -16,6 +16,8 @@ RuntimeContext::RuntimeContext(core::registry& registry, const core::entity agen
 
 core::Value RuntimeContext::field(const core::FieldReference& field) const
 {
+  assert(field.read != nullptr);
+
   auto* storage = m_registry.storage(field.component);
   assert(storage != nullptr);
 
@@ -23,7 +25,10 @@ core::Value RuntimeContext::field(const core::FieldReference& field) const
   assert(instance != nullptr);
 
   entt::meta_any component = entt::resolve(field.component).from_void(instance);
-  return core::metaValue(core::metaGet(component, field.field));
+  const entt::meta_any value = core::metaGet(component, field.field);
+  assert(value);
+
+  return field.read(value);
 }
 
 std::int64_t RuntimeContext::step() const

@@ -12,17 +12,17 @@ namespace abm::expr
 /// Узел AST выражения.
 struct Expression::Node
 {
-  enum class Kind
+  enum class Type
   {
-    Literal,
-    Field,
-    Step,
-    Unary,
-    Binary,
-    Call
-  }; // enum class Kind
+    Literal, ///< Литеральное значение.
+    Field,   ///< Чтение поля.
+    Step,    ///< Номер шага.
+    Unary,   ///< Унарная операция.
+    Binary,  ///< Бинарная операция.
+    Call     ///< Вызов функции.
+  }; // enum class Type
 
-  Kind kind{Kind::Literal};                            ///< Вид узла.
+  Type type{Type::Literal};                            ///< Вид узла.
   core::Value literal{};                               ///< Значение литерала.
   core::FieldReference field{};                        ///< Поле для чтения.
   char op{};                                           ///< Оператор.

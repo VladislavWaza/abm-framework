@@ -36,6 +36,14 @@ private:
   /// @copydetails addError
   void addWarning(std::string_view label, std::string_view text);
 
+  /// Найти все поля с таким именем без сообщений.
+  /// @param fieldName Имя поля из конфига.
+  /// @param components Компоненты модели — область поиска.
+  /// @return Найденные ссылки на поля.
+  std::vector<abm::core::FieldReference>
+  findFieldReferences(std::string_view fieldName,
+                      const std::vector<abm::core::ComponentDescriptor>& components) const;
+
   /// Найти единственное поле по имени среди компонентов модели.
   /// @param label Сущность, к которой относится сообщение.
   /// @param fieldName Имя поля из конфига.
@@ -45,14 +53,14 @@ private:
   resolveFieldReference(std::string_view label, std::string_view fieldName,
                         const std::vector<abm::core::ComponentDescriptor>& components);
 
-  /// Записать значение параметра в поле, приведя его к типу поля.
-  /// @param source Значение из конфига.
+  /// Привести значение к типу поля на этапе планирования.
+  /// @param source Значение выражения.
   /// @param label Сущность, к которой относится сообщение.
   /// @param fieldType Тип поля компонента.
   /// @param out[out] Значение точного типа поля.
   /// @return true, если значение совместимо с полем.
-  bool convertToField(const abm::config::Value& source, std::string_view label, const entt::meta_type& fieldType,
-                      entt::meta_any& out);
+  bool convertToField(const abm::core::Value& source, std::string_view label, const entt::meta_type& fieldType,
+                      abm::core::Value& out);
 
   /// Разобранная спецификация параметра.
   struct ParsedParam

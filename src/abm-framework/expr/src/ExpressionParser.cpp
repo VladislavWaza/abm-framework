@@ -94,7 +94,7 @@ private:
         return nullptr;
 
       auto node = std::make_shared<Node>();
-      node->kind = Node::Kind::Unary;
+      node->type = Node::Type::Unary;
       node->op = op;
       node->args.push_back(std::move(operand));
       return node;
@@ -170,7 +170,7 @@ private:
 
     const std::string token{m_text.substr(start, m_pos - start)};
     auto node = std::make_shared<Node>();
-    node->kind = Node::Kind::Literal;
+    node->type = Node::Type::Literal;
 
     if(real)
     {
@@ -212,7 +212,7 @@ private:
     if(name == "true" || name == "false")
     {
       auto node = std::make_shared<Node>();
-      node->kind = Node::Kind::Literal;
+      node->type = Node::Type::Literal;
       node->literal = name == "true";
       return node;
     }
@@ -220,7 +220,7 @@ private:
     if(name == "step")
     {
       auto node = std::make_shared<Node>();
-      node->kind = Node::Kind::Step;
+      node->type = Node::Type::Step;
       return node;
     }
 
@@ -238,7 +238,7 @@ private:
     }
 
     auto node = std::make_shared<Node>();
-    node->kind = Node::Kind::Field;
+    node->type = Node::Type::Field;
     node->field = *field;
     return node;
   }
@@ -246,7 +246,7 @@ private:
   NodePtr parseCall(const std::string& name)
   {
     auto node = std::make_shared<Node>();
-    node->kind = Node::Kind::Call;
+    node->type = Node::Type::Call;
     node->name = name;
 
     skipSpaces();
@@ -283,7 +283,7 @@ private:
       return nullptr;
 
     auto node = std::make_shared<Node>();
-    node->kind = Node::Kind::Binary;
+    node->type = Node::Type::Binary;
     node->op = op;
     node->args.push_back(std::move(left));
     node->args.push_back(std::move(right));
@@ -331,51 +331,6 @@ private:
   std::string m_error;
 }; // class Parser
 
-/// Проверить, использует ли AST поля.
-bool usesFields(const Node& node)
-{
-  if(node.kind == Node::Kind::Field)
-    return true;
-
-  for(const auto& arg : node.args)
-  {
-    if(usesFields(*arg))
-      return true;
-  }
-
-  return false;
-}
-
-/// Проверить, использует ли AST step.
-bool usesStep(const Node& node)
-{
-  if(node.kind == Node::Kind::Step)
-    return true;
-
-  for(const auto& arg : node.args)
-  {
-    if(usesStep(*arg))
-      return true;
-  }
-
-  return false;
-}
-
-/// Проверить, содержит ли AST вызов.
-bool usesCalls(const Node& node)
-{
-  if(node.kind == Node::Kind::Call)
-    return true;
-
-  for(const auto& arg : node.args)
-  {
-    if(usesCalls(*arg))
-      return true;
-  }
-
-  return false;
-}
-
 } // namespace
 
 ParseResult ExpressionParser::parse(const std::string_view text, const FieldResolver& resolve)
@@ -386,12 +341,8 @@ ParseResult ExpressionParser::parse(const std::string_view text, const FieldReso
   if(!root)
     return ParseResult{nullptr, parser.error()};
 
-  const bool fields = usesFields(*root);
-  const bool step = usesStep(*root);
-  const bool calls = usesCalls(*root);
-
   return ParseResult{
-    std::shared_ptr<const Expression>{new Expression{std::move(root), fields, step, calls}},
+    std::shared_ptr<const Expression>{new Expression{std::move(root)}},
     {},
   };
 }
