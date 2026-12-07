@@ -78,7 +78,7 @@ std::size_t adoptedCount(abm::core::registry& world)
 
 } // namespace
 
-/// @brief Сборка создаёт агентов, вставляет компоненты и применяет биндинги.
+// сборка создаёт агентов, вставляет компоненты и применяет биндинги.
 TEST(SimulationBuilder, BuildsAgentsAndAppliesBindings)
 {
   abm::core::DescriptorRegistry descriptors;
@@ -114,7 +114,7 @@ TEST(SimulationBuilder, BuildsAgentsAndAppliesBindings)
     });
 }
 
-/// @brief Цикл шагов исполняет системы плана; Басс доходит до агентов.
+// цикл шагов исполняет системы плана; Басс доходит до агентов.
 TEST(SimulationRunner, RunsBassForPlannedSteps)
 {
   abm::core::DescriptorRegistry descriptors;
@@ -133,7 +133,7 @@ TEST(SimulationRunner, RunsBassForPlannedSteps)
   EXPECT_EQ(3u, adoptedCount(simulation.registry()));
 }
 
-/// @brief dynamic-параметр обновляется на каждом шаге.
+// dynamic-параметр обновляется на каждом шаге.
 TEST(SimulationRunner, UpdatesDynamicParameterEachStep)
 {
   abm::core::DescriptorRegistry descriptors;
@@ -162,7 +162,7 @@ TEST(SimulationRunner, UpdatesDynamicParameterEachStep)
     });
 }
 
-/// @brief Несколько dynamic-параметров вычисляются по старому снимку.
+// несколько dynamic-параметров вычисляются по старому снимку.
 TEST(SimulationRunner, UpdatesDynamicParametersFromSnapshot)
 {
   abm::core::DescriptorRegistry descriptors;

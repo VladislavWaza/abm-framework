@@ -241,7 +241,7 @@ protected:
   abm::core::DescriptorRegistry m_descriptors;
 }; // class PlanTest
 
-/// @brief План Басса: компоненты, система в фазе решения, биндинги p и q.
+// план Басса: компоненты, система в фазе решения, биндинги p и q.
 TEST_F(PlanTest, BuildsPlanForBassDescriptor)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -278,7 +278,7 @@ TEST_F(PlanTest, BuildsPlanForBassDescriptor)
   EXPECT_TRUE(plan.metrics.empty());
 }
 
-/// @brief Сид из конфига переносится в план.
+// сид из конфига переносится в план.
 TEST_F(PlanTest, CopiesSeedFromConfigToPlan)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -291,7 +291,7 @@ TEST_F(PlanTest, CopiesSeedFromConfigToPlan)
   EXPECT_EQ(std::uint64_t{42}, result.plan->seed);
 }
 
-/// @brief Системы плана упорядочены по фазе, внутри фазы — по приоритету.
+// системы плана упорядочены по фазе, внутри фазы — по приоритету.
 TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
 {
   abm::core::ModelDescriptor ordered = bassDescriptor();
@@ -316,7 +316,7 @@ TEST_F(PlanTest, SortsSystemsByPhaseThenPriority)
   EXPECT_EQ("metrics", systems[3].name);
 }
 
-/// @brief Неизвестное имя модели — ошибка плана.
+// неизвестное имя модели — ошибка плана.
 TEST_F(PlanTest, RejectsUnknownModelName)
 {
   const abm::plan::PlanResult result = build(configFor("nope"));
@@ -325,7 +325,7 @@ TEST_F(PlanTest, RejectsUnknownModelName)
   EXPECT_TRUE(hasError(result, "модель \"nope\""));
 }
 
-/// @brief Неизвестный ключ параметра — ошибка плана.
+// неизвестный ключ параметра — ошибка плана.
 TEST_F(PlanTest, RejectsUnknownParamKey)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -338,7 +338,7 @@ TEST_F(PlanTest, RejectsUnknownParamKey)
   EXPECT_TRUE(hasError(result, "параметр \"z\""));
 }
 
-/// @brief Поле только на чтение конфигом не задаётся.
+// поле только на чтение конфигом не задаётся.
 TEST_F(PlanTest, RejectsParamOnReadOnlyField)
 {
   abm::config::SimulationConfig config = configFor("probe");
@@ -350,7 +350,7 @@ TEST_F(PlanTest, RejectsParamOnReadOnlyField)
   EXPECT_TRUE(hasError(result, "параметр \"read_only\""));
 }
 
-/// @brief Одно имя поля у нескольких компонентов — ошибка с кандидатами.
+// одно имя поля у нескольких компонентов — ошибка с кандидатами.
 TEST_F(PlanTest, RejectsAmbiguousParamField)
 {
   abm::core::ModelDescriptor twin = probeDescriptor();
@@ -366,31 +366,27 @@ TEST_F(PlanTest, RejectsAmbiguousParamField)
   EXPECT_TRUE(hasError(result, "параметр \"writable\""));
 }
 
-/// @brief static-выражение с step отвергается.
-TEST_F(PlanTest, RejectsStaticExpressionWithStep)
+// static-выражение не может зависеть от рантайма: step или поля.
+TEST_F(PlanTest, RejectsStaticExpressionDependingOnRuntime)
 {
-  abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = std::string{"0.03 + step"};
+  abm::config::SimulationConfig withStep = configFor("bass");
+  withStep.model.params["p"] = std::string{"0.03 + step"};
 
-  const abm::plan::PlanResult result = build(config);
+  const abm::plan::PlanResult stepResult = build(withStep);
 
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "параметр \"p\""));
+  EXPECT_FALSE(stepResult.plan.has_value());
+  EXPECT_TRUE(hasError(stepResult, "параметр \"p\""));
+
+  abm::config::SimulationConfig withField = configFor("bass");
+  withField.model.params["q"] = std::string{"q + 0.01"};
+
+  const abm::plan::PlanResult fieldResult = build(withField);
+
+  EXPECT_FALSE(fieldResult.plan.has_value());
+  EXPECT_TRUE(hasError(fieldResult, "параметр \"q\""));
 }
 
-/// @brief static-выражение с полем отвергается.
-TEST_F(PlanTest, RejectsStaticExpressionWithField)
-{
-  abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["q"] = std::string{"q + 0.01"};
-
-  const abm::plan::PlanResult result = build(config);
-
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "параметр \"q\""));
-}
-
-/// @brief dynamic-выражение с step принимается.
+// dynamic-выражение с step принимается.
 TEST_F(PlanTest, AcceptsDynamicExpression)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -407,7 +403,7 @@ TEST_F(PlanTest, AcceptsDynamicExpression)
   EXPECT_TRUE(binding->expression->usesStep());
 }
 
-/// @brief Неизвестный режим — ошибка.
+// неизвестный режим — ошибка.
 TEST_F(PlanTest, RejectsUnknownParamMode)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -419,7 +415,7 @@ TEST_F(PlanTest, RejectsUnknownParamMode)
   EXPECT_TRUE(hasError(result, "параметр \"p\".mode"));
 }
 
-/// @brief Вызовы функций в ABM-14 ещё не поддерживаются.
+// вызовы функций в ABM-14 ещё не поддерживаются.
 TEST_F(PlanTest, RejectsFunctionCall)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -431,11 +427,13 @@ TEST_F(PlanTest, RejectsFunctionCall)
   EXPECT_TRUE(hasError(result, "параметр \"p\""));
 }
 
-/// @brief Дробное значение усекается к нулю с предупреждением.
-TEST_F(PlanTest, TruncatesRealToIntegerWithWarning)
+// скаляр приводится к типу поля: дробное в целое с усечением, float, bool.
+TEST_F(PlanTest, ConvertsScalarToFieldType)
 {
   abm::config::SimulationConfig config = configFor("probe");
   config.model.params["integer"] = 0.7;
+  config.model.params["single"] = 0.5;
+  config.model.params["flag"] = true;
 
   const abm::plan::PlanResult result = build(config);
 
@@ -444,67 +442,48 @@ TEST_F(PlanTest, TruncatesRealToIntegerWithWarning)
   EXPECT_TRUE(hasWarning(result, "параметр \"integer\""));
 
   const abm::plan::Binding* integer = bindingFor(*result.plan, "integer");
+  const abm::plan::Binding* single = bindingFor(*result.plan, "single");
+  const abm::plan::Binding* flag = bindingFor(*result.plan, "flag");
   ASSERT_NE(nullptr, integer);
+  ASSERT_NE(nullptr, single);
+  ASSERT_NE(nullptr, flag);
   EXPECT_EQ(std::int64_t{0}, std::get<std::int64_t>(bindingValue(*integer)));
+  EXPECT_DOUBLE_EQ(0.5, std::get<double>(bindingValue(*single)));
+  EXPECT_TRUE(std::get<bool>(bindingValue(*flag)));
 }
 
-/// @brief Целые принимаются узким целым полем на границах его диапазона.
-TEST_F(PlanTest, AcceptsNarrowFieldBoundaries)
+// целые принимаются на границах диапазона поля: int32 и int64.
+TEST_F(PlanTest, AcceptsIntegralFieldBoundaries)
 {
-  abm::config::SimulationConfig high = configFor("probe");
-  high.model.params["narrow"] = std::int64_t{std::numeric_limits<std::int32_t>::max()};
+  struct Case
+  {
+    const char* field;
+    std::int64_t value;
+  }; // struct Case
 
-  const abm::plan::PlanResult highResult = build(high);
+  const Case cases[] = {
+    {"narrow", std::numeric_limits<std::int32_t>::max()},
+    {"narrow", std::numeric_limits<std::int32_t>::min()},
+    {"integer", std::numeric_limits<std::int64_t>::max()},
+    {"integer", std::numeric_limits<std::int64_t>::min()},
+  };
 
-  ASSERT_FALSE(highResult.hasErrors());
-  ASSERT_TRUE(highResult.plan.has_value());
-  const abm::plan::Binding* highBinding = bindingFor(*highResult.plan, "narrow");
-  ASSERT_NE(nullptr, highBinding);
-  EXPECT_EQ(std::numeric_limits<std::int32_t>::max(),
-            std::get<std::int64_t>(bindingValue(*highBinding)));
+  for(const Case& item : cases)
+  {
+    abm::config::SimulationConfig config = configFor("probe");
+    config.model.params[item.field] = item.value;
 
-  abm::config::SimulationConfig low = configFor("probe");
-  low.model.params["narrow"] = std::int64_t{std::numeric_limits<std::int32_t>::min()};
+    const abm::plan::PlanResult result = build(config);
 
-  const abm::plan::PlanResult lowResult = build(low);
-
-  ASSERT_FALSE(lowResult.hasErrors());
-  ASSERT_TRUE(lowResult.plan.has_value());
-  const abm::plan::Binding* lowBinding = bindingFor(*lowResult.plan, "narrow");
-  ASSERT_NE(nullptr, lowBinding);
-  EXPECT_EQ(std::numeric_limits<std::int32_t>::min(),
-            std::get<std::int64_t>(bindingValue(*lowBinding)));
+    ASSERT_FALSE(result.hasErrors()) << item.field;
+    ASSERT_TRUE(result.plan.has_value());
+    const abm::plan::Binding* binding = bindingFor(*result.plan, item.field);
+    ASSERT_NE(nullptr, binding);
+    EXPECT_EQ(item.value, std::get<std::int64_t>(bindingValue(*binding)));
+  }
 }
 
-/// @brief Целые принимаются целым полем на границах int64.
-TEST_F(PlanTest, AcceptsInt64FieldBoundaries)
-{
-  abm::config::SimulationConfig high = configFor("probe");
-  high.model.params["integer"] = std::numeric_limits<std::int64_t>::max();
-
-  const abm::plan::PlanResult highResult = build(high);
-
-  ASSERT_FALSE(highResult.hasErrors());
-  ASSERT_TRUE(highResult.plan.has_value());
-  const abm::plan::Binding* highBinding = bindingFor(*highResult.plan, "integer");
-  ASSERT_NE(nullptr, highBinding);
-  EXPECT_EQ(std::numeric_limits<std::int64_t>::max(),
-            std::get<std::int64_t>(bindingValue(*highBinding)));
-
-  abm::config::SimulationConfig low = configFor("probe");
-  low.model.params["integer"] = std::numeric_limits<std::int64_t>::min();
-
-  const abm::plan::PlanResult lowResult = build(low);
-
-  ASSERT_FALSE(lowResult.hasErrors());
-  ASSERT_TRUE(lowResult.plan.has_value());
-  const abm::plan::Binding* lowBinding = bindingFor(*lowResult.plan, "integer");
-  ASSERT_NE(nullptr, lowBinding);
-  EXPECT_EQ(std::numeric_limits<std::int64_t>::min(),
-            std::get<std::int64_t>(bindingValue(*lowBinding)));
-}
-
-/// @brief Целое вне диапазона узкого поля — ошибка сверху и снизу.
+// целое вне диапазона узкого поля — ошибка сверху и снизу.
 TEST_F(PlanTest, RejectsIntegerOutsideNarrowRange)
 {
   abm::config::SimulationConfig above = configFor("probe");
@@ -524,39 +503,7 @@ TEST_F(PlanTest, RejectsIntegerOutsideNarrowRange)
   EXPECT_TRUE(hasError(belowResult, "параметр \"narrow\""));
 }
 
-/// @brief Вещественное принимается полем одинарной точности.
-TEST_F(PlanTest, AcceptsRealForFloatField)
-{
-  abm::config::SimulationConfig config = configFor("probe");
-  config.model.params["single"] = 0.5;
-
-  const abm::plan::PlanResult result = build(config);
-
-  ASSERT_FALSE(result.hasErrors());
-  ASSERT_TRUE(result.plan.has_value());
-
-  const abm::plan::Binding* single = bindingFor(*result.plan, "single");
-  ASSERT_NE(nullptr, single);
-  EXPECT_DOUBLE_EQ(0.5, std::get<double>(bindingValue(*single)));
-}
-
-/// @brief Логическое значение пишется в логическое поле.
-TEST_F(PlanTest, AcceptsBooleanForBoolField)
-{
-  abm::config::SimulationConfig config = configFor("probe");
-  config.model.params["flag"] = true;
-
-  const abm::plan::PlanResult result = build(config);
-
-  ASSERT_FALSE(result.hasErrors());
-  ASSERT_TRUE(result.plan.has_value());
-
-  const abm::plan::Binding* flag = bindingFor(*result.plan, "flag");
-  ASSERT_NE(nullptr, flag);
-  EXPECT_TRUE(std::get<bool>(bindingValue(*flag)));
-}
-
-/// @brief Метрики резолвятся в поля с правом чтения.
+// метрики резолвятся в поля с правом чтения.
 TEST_F(PlanTest, ResolvesMetricsToBindings)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -581,43 +528,35 @@ TEST_F(PlanTest, ResolvesMetricsToBindings)
   EXPECT_EQ("mean", fraction->aggregation);
 }
 
-/// @brief Неизвестная агрегация — ошибка плана.
-TEST_F(PlanTest, RejectsUnknownAggregation)
+// ошибки метрики: неизвестная агрегация, неизвестное поле, поле без чтения.
+TEST_F(PlanTest, RejectsMetricErrors)
 {
-  abm::config::SimulationConfig config = configFor("bass");
-  addMetric(config, "quantile_threshold", "quantile", "adopted");
+  abm::config::SimulationConfig unknownAggregation = configFor("bass");
+  addMetric(unknownAggregation, "quantile_threshold", "quantile", "adopted");
 
-  const abm::plan::PlanResult result = build(config);
+  const abm::plan::PlanResult aggregationResult = build(unknownAggregation);
 
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "метрика \"quantile_threshold\""));
+  EXPECT_FALSE(aggregationResult.plan.has_value());
+  EXPECT_TRUE(hasError(aggregationResult, "метрика \"quantile_threshold\""));
+
+  abm::config::SimulationConfig unknownField = configFor("bass");
+  addMetric(unknownField, "bogus", "count", "nope");
+
+  const abm::plan::PlanResult fieldResult = build(unknownField);
+
+  EXPECT_FALSE(fieldResult.plan.has_value());
+  EXPECT_TRUE(hasError(fieldResult, "метрика \"bogus\""));
+
+  abm::config::SimulationConfig writeOnly = configFor("probe");
+  addMetric(writeOnly, "hidden", "sum", "hidden");
+
+  const abm::plan::PlanResult hiddenResult = build(writeOnly);
+
+  EXPECT_FALSE(hiddenResult.plan.has_value());
+  EXPECT_TRUE(hasError(hiddenResult, "метрика \"hidden\""));
 }
 
-/// @brief Метрика по несуществующему полю — ошибка плана.
-TEST_F(PlanTest, RejectsMetricOnUnknownField)
-{
-  abm::config::SimulationConfig config = configFor("bass");
-  addMetric(config, "bogus", "count", "nope");
-
-  const abm::plan::PlanResult result = build(config);
-
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "метрика \"bogus\""));
-}
-
-/// @brief Поле без права чтения метрикой не читается.
-TEST_F(PlanTest, RejectsMetricOnWriteOnlyField)
-{
-  abm::config::SimulationConfig config = configFor("probe");
-  addMetric(config, "hidden", "sum", "hidden");
-
-  const abm::plan::PlanResult result = build(config);
-
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "метрика \"hidden\""));
-}
-
-/// @brief Число агентов и шагов должно быть не меньше единицы.
+// число агентов и шагов должно быть не меньше единицы.
 TEST_F(PlanTest, RejectsNonPositiveAgentCountAndSteps)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -631,7 +570,7 @@ TEST_F(PlanTest, RejectsNonPositiveAgentCountAndSteps)
   EXPECT_TRUE(hasError(result, "число шагов"));
 }
 
-/// @brief Буферизуемые компоненты дескриптора попадают в план.
+// буферизуемые компоненты дескриптора попадают в план.
 TEST_F(PlanTest, PassesBufferedComponentsIntoPlan)
 {
   abm::core::ModelDescriptor buffered = bassDescriptor();
@@ -646,7 +585,7 @@ TEST_F(PlanTest, PassesBufferedComponentsIntoPlan)
   EXPECT_EQ(entt::type_hash<abm::components::State>::value(), result.plan->buffered[0]);
 }
 
-/// @brief count и groups одновременно — ошибка плана.
+// count и groups одновременно — ошибка плана.
 TEST_F(PlanTest, RejectsCountAndGroupsTogether)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -658,7 +597,7 @@ TEST_F(PlanTest, RejectsCountAndGroupsTogether)
   EXPECT_TRUE(hasError(result, "число агентов"));
 }
 
-/// @brief Неположительный размер группы — ошибка плана.
+// неположительный размер группы — ошибка плана.
 TEST_F(PlanTest, RejectsNonPositiveGroupCount)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -670,7 +609,7 @@ TEST_F(PlanTest, RejectsNonPositiveGroupCount)
   EXPECT_TRUE(hasError(result, "agents.groups[0].count"));
 }
 
-/// @brief Имена групп должны быть уникальны.
+// имена групп должны быть уникальны.
 TEST_F(PlanTest, RejectsDuplicateGroupName)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -683,7 +622,7 @@ TEST_F(PlanTest, RejectsDuplicateGroupName)
   EXPECT_TRUE(hasError(result, "agents.groups[1].name"));
 }
 
-/// @brief Группы задают общее число агентов суммой.
+// группы задают общее число агентов суммой.
 TEST_F(PlanTest, SumsGroupCountsIntoAgentCount)
 {
   abm::config::SimulationConfig config = configFor("bass");
@@ -698,7 +637,7 @@ TEST_F(PlanTest, SumsGroupCountsIntoAgentCount)
   EXPECT_EQ(std::int64_t{5}, result.plan->agentCount);
 }
 
-/// @brief Неподдерживаемый формат вывода — ошибка плана.
+// неподдерживаемый формат вывода — ошибка плана.
 TEST_F(PlanTest, RejectsUnsupportedOutputFormat)
 {
   abm::config::SimulationConfig config = configFor("bass");

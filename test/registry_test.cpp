@@ -30,7 +30,7 @@ public:
 
 } // namespace
 
-/// @brief Дескриптор системы производится из её класса: имя, фаза, приоритет.
+// дескриптор системы производится из её класса: имя, фаза, приоритет.
 TEST(SystemDescriptor, ProducesPlaceInStepFromSystemClass)
 {
   const abm::core::SystemDescriptor descriptor = abm::core::makeSystemDescriptor<ProbeSystem>("probe");
@@ -40,7 +40,7 @@ TEST(SystemDescriptor, ProducesPlaceInStepFromSystemClass)
   EXPECT_EQ(7, descriptor.priority);
 }
 
-/// @brief Дескриптор системы создаёт её через свою фабрику.
+// дескриптор системы создаёт её через свою фабрику.
 TEST(SystemDescriptor, CreatesSystemThroughDescriptorFactory)
 {
   const abm::core::SystemDescriptor descriptor = abm::core::makeSystemDescriptor<ProbeSystem>("probe");
@@ -56,7 +56,7 @@ TEST(SystemDescriptor, CreatesSystemThroughDescriptorFactory)
   system->run(world);
 }
 
-/// @brief Регистрация модели отражает её компоненты: поля сразу видны мета-механизмам.
+// регистрация модели отражает её компоненты: поля сразу видны мета-механизмам.
 TEST(DescriptorRegistry, ReflectsComponentsWhenRegisteringModel)
 {
   using namespace entt::literals;
@@ -83,12 +83,12 @@ TEST(DescriptorRegistry, ReflectsComponentsWhenRegisteringModel)
   EXPECT_FALSE(registry.getModelDescriptor("nope"));
 }
 
-/// @brief Встроенные агрегации лежат в том же реестре дескрипторов.
-TEST(DescriptorRegistry, RegistersBuiltinAggregations)
+// композиционный корень регистрирует модель и все встроенные агрегации.
+TEST(DescriptorRegistry, RegistersModelAndBuiltinAggregations)
 {
   abm::core::DescriptorRegistry registry;
 
-  abm::core::registerBuiltinAggregations(registry);
+  abm::registerAll(registry);
 
   for(const std::string_view name : {"count", "sum", "mean", "min", "max", "median", "variance", "stddev"})
   {
@@ -98,14 +98,5 @@ TEST(DescriptorRegistry, RegistersBuiltinAggregations)
   }
 
   EXPECT_EQ(nullptr, registry.getAggregationDescriptor("quantile"));
-}
-
-/// @brief Композиционный корень регистрирует агрегации.
-TEST(RegisterAll, RegistersAggregationsThroughCompositionRoot)
-{
-  abm::core::DescriptorRegistry descriptors;
-
-  abm::registerAll(descriptors);
-
-  EXPECT_NE(nullptr, descriptors.getAggregationDescriptor("count"));
+  EXPECT_NE(nullptr, registry.getModelDescriptor("bass"));
 }

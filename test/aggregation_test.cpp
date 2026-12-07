@@ -45,7 +45,7 @@ double asReal(const abm::core::Value& value)
 
 } // namespace
 
-/// @brief count считает истинные значения.
+// count считает истинные значения.
 TEST_F(AggregationTest, CountsTruthyValues)
 {
   const abm::core::AggregationDescriptor* count = descriptor("count");
@@ -59,7 +59,7 @@ TEST_F(AggregationTest, CountsTruthyValues)
   EXPECT_EQ(std::int64_t{3}, asInteger(aggregation->result()));
 }
 
-/// @brief sum целого поля сохраняет точность больших значений.
+// sum целого поля сохраняет точность больших значений.
 TEST_F(AggregationTest, SumsIntegersWithoutPrecisionLoss)
 {
   const abm::core::AggregationDescriptor* sum = descriptor("sum");
@@ -73,7 +73,7 @@ TEST_F(AggregationTest, SumsIntegersWithoutPrecisionLoss)
   EXPECT_EQ(std::int64_t{9007199254740994}, asInteger(aggregation->result()));
 }
 
-/// @brief sum дробного поля возвращает дробное.
+// sum дробного поля возвращает дробное.
 TEST_F(AggregationTest, SumsRealsAsReal)
 {
   const abm::core::AggregationDescriptor* sum = descriptor("sum");
@@ -87,7 +87,7 @@ TEST_F(AggregationTest, SumsRealsAsReal)
   EXPECT_DOUBLE_EQ(0.75, asReal(aggregation->result()));
 }
 
-/// @brief mean по логическому полю — доля истинных.
+// mean по логическому полю — доля истинных.
 TEST_F(AggregationTest, MeansBooleansAsFraction)
 {
   const abm::core::AggregationDescriptor* mean = descriptor("mean");
@@ -101,7 +101,7 @@ TEST_F(AggregationTest, MeansBooleansAsFraction)
   EXPECT_DOUBLE_EQ(0.5, asReal(aggregation->result()));
 }
 
-/// @brief min и max отдают крайние значения в типе поля.
+// min и max отдают крайние значения в типе поля.
 TEST_F(AggregationTest, FindsExtremes)
 {
   const abm::core::AggregationDescriptor* min = descriptor("min");
@@ -122,7 +122,7 @@ TEST_F(AggregationTest, FindsExtremes)
   EXPECT_EQ(std::int64_t{3}, asInteger(maximum->result()));
 }
 
-/// @brief median: нечётное число — центральное значение, чётное — среднее двух центральных; результат — дробное.
+// median: нечётное число — центральное значение, чётное — среднее двух центральных; результат — дробное.
 TEST_F(AggregationTest, TakesMedian)
 {
   const abm::core::AggregationDescriptor* median = descriptor("median");
@@ -141,7 +141,7 @@ TEST_F(AggregationTest, TakesMedian)
   EXPECT_DOUBLE_EQ(2.5, asReal(even->result()));
 }
 
-/// @brief count по числовому полю считает ненулевые значения.
+// count по числовому полю считает ненулевые значения.
 TEST_F(AggregationTest, CountsNonZeroNumbers)
 {
   const abm::core::AggregationDescriptor* count = descriptor("count");
@@ -155,7 +155,7 @@ TEST_F(AggregationTest, CountsNonZeroNumbers)
   EXPECT_EQ(std::int64_t{2}, asInteger(aggregation->result()));
 }
 
-/// @brief sum по логическому полю считает истинные значения.
+// sum по логическому полю считает истинные значения.
 TEST_F(AggregationTest, SumsBooleansAsIntegers)
 {
   const abm::core::AggregationDescriptor* sum = descriptor("sum");
@@ -169,7 +169,7 @@ TEST_F(AggregationTest, SumsBooleansAsIntegers)
   EXPECT_EQ(std::int64_t{2}, asInteger(aggregation->result()));
 }
 
-/// @brief variance и stddev считаются по генеральной совокупности.
+// variance и stddev считаются по генеральной совокупности.
 TEST_F(AggregationTest, ComputesVarianceAndStandardDeviation)
 {
   const abm::core::AggregationDescriptor* variance = descriptor("variance");
@@ -190,7 +190,7 @@ TEST_F(AggregationTest, ComputesVarianceAndStandardDeviation)
   EXPECT_NEAR(2.0, asReal(deviation->result()), 1e-9);
 }
 
-/// @brief Дисперсия и отклонение одного значения равны нулю.
+// дисперсия и отклонение одного значения равны нулю.
 TEST_F(AggregationTest, ComputesVarianceOfSingleValue)
 {
   const abm::core::AggregationDescriptor* variance = descriptor("variance");
@@ -208,7 +208,7 @@ TEST_F(AggregationTest, ComputesVarianceOfSingleValue)
   EXPECT_DOUBLE_EQ(0.0, asReal(deviation->result()));
 }
 
-/// @brief Дисперсия не теряет точность при больших значениях с малой дисперсией.
+// дисперсия не теряет точность при больших значениях с малой дисперсией.
 TEST_F(AggregationTest, KeepsVariancePrecisionForLargeValues)
 {
   const abm::core::AggregationDescriptor* variance = descriptor("variance");
@@ -222,7 +222,7 @@ TEST_F(AggregationTest, KeepsVariancePrecisionForLargeValues)
   EXPECT_NEAR(2.0 / 3.0, asReal(spread->result()), 1e-9);
 }
 
-/// @brief reset начинает шаг заново.
+// reset начинает шаг заново.
 TEST_F(AggregationTest, ResetsBetweenSteps)
 {
   const abm::core::AggregationDescriptor* sum = descriptor("sum");

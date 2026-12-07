@@ -24,7 +24,7 @@ std::vector<double> uniformDraws(abm::common::Random& random, const int count)
 
 } // namespace
 
-/// @brief Одинаковый сид даёт одинаковую последовательность.
+// одинаковый сид даёт одинаковую последовательность.
 TEST(Random, SameSeedProducesSameSequence)
 {
   abm::common::Random first{42};
@@ -33,7 +33,7 @@ TEST(Random, SameSeedProducesSameSequence)
   EXPECT_EQ(uniformDraws(first, 100), uniformDraws(second, 100));
 }
 
-/// @brief Источник из контекста использует тот же сид, что и отдельный Random.
+// источник из контекста использует тот же сид, что и отдельный Random.
 TEST(Random, CtxResourceUsesSeed)
 {
   abm::core::registry world;
@@ -49,7 +49,7 @@ TEST(Random, CtxResourceUsesSeed)
   EXPECT_EQ(uniformDraws(expected, 100), uniformDraws(seeded, 100));
 }
 
-/// @brief Повторный seedRandom с тем же сидом начинает ту же последовательность.
+// повторный seedRandom с тем же сидом начинает ту же последовательность.
 TEST(Random, ReseedingRestartsSequence)
 {
   abm::core::registry world;

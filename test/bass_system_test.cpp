@@ -1,5 +1,4 @@
 #include <cstddef>
-#include <memory>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -7,12 +6,8 @@
 #include "common/Random.h"
 #include "components/BassParams.h"
 #include "components/State.h"
-#include "core/DescriptorRegistry.h"
 #include "core/Descriptors.h"
-#include "core/Phase.h"
-#include "core/System.h"
 #include "core/entity.h"
-#include "main/RegisterAll.h"
 #include "systems/BassSystem.h"
 
 namespace
@@ -60,7 +55,7 @@ std::vector<std::size_t> runSteps(abm::core::registry& world, const int steps)
 
 } // namespace
 
-/// @brief При нулевой вероятности агенты не принимают.
+// при нулевой вероятности агенты не принимают.
 TEST(BassSystem, DoesNotAdoptWhenProbabilityIsZero)
 {
   abm::core::registry world;
@@ -76,7 +71,7 @@ TEST(BassSystem, DoesNotAdoptWhenProbabilityIsZero)
   EXPECT_EQ(0u, adoptedCount(world));
 }
 
-/// @brief При единичной вероятности принимают все.
+// при единичной вероятности принимают все.
 TEST(BassSystem, AdoptsEverybodyWhenProbabilityIsOne)
 {
   abm::core::registry world;
@@ -92,7 +87,7 @@ TEST(BassSystem, AdoptsEverybodyWhenProbabilityIsOne)
   EXPECT_EQ(10u, adoptedCount(world));
 }
 
-/// @brief Доля считается по всем агентам модели, а не по непринявшим.
+// доля считается по всем агентам модели, а не по непринявшим.
 TEST(BassSystem, UsesGlobalAdoptedShare)
 {
   abm::core::registry world;
@@ -110,7 +105,7 @@ TEST(BassSystem, UsesGlobalAdoptedShare)
   EXPECT_EQ(4u, adoptedCount(world));
 }
 
-/// @brief Одинаковый сид даёт одинаковый ряд при одинаковом начальном состоянии.
+// одинаковый сид даёт одинаковый ряд при одинаковом начальном состоянии.
 TEST(BassSystem, ProducesSameSeriesForSameSeed)
 {
   abm::core::registry first;
@@ -126,36 +121,4 @@ TEST(BassSystem, ProducesSameSeriesForSameSeed)
   abm::common::seedRandom(second, 7);
 
   EXPECT_EQ(runSteps(first, 10), runSteps(second, 10));
-}
-
-/// @brief registerAll регистрирует модель bass, а фабрика создаёт работающую систему.
-TEST(RegisterAll, FactoryCreatesWorkingBassSystem)
-{
-  abm::core::DescriptorRegistry descriptors;
-  abm::registerAll(descriptors);
-
-  const abm::core::ModelDescriptor* model = descriptors.getModelDescriptor("bass");
-
-  ASSERT_NE(nullptr, model);
-  EXPECT_EQ(2u, model->components.size());
-  ASSERT_EQ(1u, model->systems.size());
-  EXPECT_EQ("bass", model->systems[0].name);
-  EXPECT_EQ(abm::core::Phase::Decision, model->systems[0].phase);
-  EXPECT_TRUE(model->bufferedComponents.empty());
-  ASSERT_TRUE(model->systems[0].create != nullptr);
-
-  const std::unique_ptr<abm::core::System> system = model->systems[0].create();
-
-  ASSERT_TRUE(system);
-  EXPECT_NE(nullptr, dynamic_cast<abm::systems::BassSystem*>(system.get()));
-
-  abm::core::registry world;
-
-  for(int index = 0; index < 4; ++index)
-    addAgent(world, false, 1.0, 0.0);
-
-  abm::common::seedRandom(world, 1);
-  system->run(world);
-
-  EXPECT_EQ(4u, adoptedCount(world));
 }

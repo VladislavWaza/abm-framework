@@ -40,7 +40,7 @@ bool hasMessage(const abm::config::LoadResult& result, const std::string& path)
 
 } // namespace
 
-/// @brief Обязательные блоки читаются, остальное — по умолчанию.
+// обязательные блоки читаются, остальное — по умолчанию.
 TEST(Config, LoadsMinimalConfig)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -78,7 +78,7 @@ output:
   EXPECT_FALSE(result.hasErrors());
 }
 
-/// @brief Группы агентов и сеть читаются как сырое дерево значений.
+// группы агентов и сеть читаются как сырое дерево значений.
 TEST(Config, LoadsGroupsAndNetworkStructure)
 {
   const abm::config::LoadResult result = loadText(R"YAML(
@@ -119,7 +119,7 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_EQ(abm::config::Value::Type::Integer, config.network->params.at("mean_degree").type());
 }
 
-/// @brief Загрузчик принимает семантически неверные значения: их проверяет Planner.
+// загрузчик принимает семантически неверные значения: их проверяет Planner.
 TEST(Config, AcceptsSemanticallyInvalidValues)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -140,23 +140,33 @@ output: {format: json, path: out/result.json}
   EXPECT_FALSE(result.hasErrors());
 }
 
-/// @brief Пустой текст структурно недопустим.
-TEST(Config, RejectsEmptyText)
+// узел требует непустой type: пустой и отсутствующий недопустимы одинаково.
+TEST(Config, RequiresNonEmptyNodeType)
 {
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult empty = loadText(R"(
 model: {type: ""}
 agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "model.type"));
+  EXPECT_TRUE(hasMessage(empty, "model.type"));
+
+  const abm::config::LoadResult missing = loadText(R"(
+model: {params: {p: 0.03}}
+agents: {count: 1}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_FALSE(missing.config.has_value());
+  EXPECT_TRUE(hasMessage(missing, "model.type"));
 }
 
-/// @brief Группа без count — структурная ошибка.
-TEST(Config, RejectsGroupWithoutCount)
+// обязательные ключи блоков: group.count, metric.name, metric.param.
+TEST(Config, RequiresMandatoryKeys)
 {
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult group = loadText(R"(
 model: {type: bass}
 agents:
   groups:
@@ -165,10 +175,32 @@ time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "agents.groups[0].count"));
+  EXPECT_TRUE(hasMessage(group, "agents.groups[0].count"));
+
+  const abm::config::LoadResult metricName = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+metrics:
+  - {type: count, param: adopted}
+)");
+
+  EXPECT_TRUE(hasMessage(metricName, "metrics[0].name"));
+
+  const abm::config::LoadResult metricParam = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+metrics:
+  - {name: adopted, type: count}
+)");
+
+  EXPECT_TRUE(hasMessage(metricParam, "metrics[0].param"));
 }
 
-/// @brief groups должен быть списком.
+// groups должен быть списком.
 TEST(Config, RejectsGroupsThatIsNotAList)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -182,7 +214,7 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_TRUE(hasMessage(result, "agents.groups"));
 }
 
-/// @brief network требует type.
+// network требует type.
 TEST(Config, RejectsNetworkWithoutType)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -196,7 +228,7 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_TRUE(hasMessage(result, "network.type"));
 }
 
-/// @brief params сети должен быть словарём.
+// params сети должен быть словарём.
 TEST(Config, RejectsNetworkParamsThatIsNotMap)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -210,7 +242,7 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_TRUE(hasMessage(result, "network.params"));
 }
 
-/// @brief Значение из конфига сохраняется деревом: числа, строка, список и словарь.
+// значение из конфига сохраняется деревом: числа, строка, список и словарь.
 TEST(Config, KeepsValueTree)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -244,10 +276,10 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_EQ(abm::config::Value::Type::Text, params.at("nested").asMap().at("field").type());
 }
 
-/// @brief Неизвестный блок верхнего уровня — ошибка с путём по конфигу.
-TEST(Config, RejectsUnknownTopLevelBlock)
+// неизвестный ключ — ошибка с путём по конфигу: блок, группа, узел.
+TEST(Config, RejectsUnknownKeys)
 {
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult block = loadText(R"(
 memory: {type: small_world}
 model: {type: bass}
 agents: {count: 1}
@@ -255,14 +287,10 @@ time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 )");
 
-  EXPECT_FALSE(result.config.has_value());
-  EXPECT_TRUE(hasMessage(result, "memory"));
-}
+  EXPECT_FALSE(block.config.has_value());
+  EXPECT_TRUE(hasMessage(block, "memory"));
 
-/// @brief Неизвестный ключ внутри группы — ошибка.
-TEST(Config, RejectsUnknownKeyInGroup)
-{
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult group = loadText(R"(
 model: {type: bass}
 agents:
   groups:
@@ -271,37 +299,19 @@ time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "agents.groups[0].weight"));
-}
+  EXPECT_TRUE(hasMessage(group, "agents.groups[0].weight"));
 
-/// @brief Неизвестный ключ в узле — ошибка.
-TEST(Config, RejectsUnknownKeyInNode)
-{
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult node = loadText(R"(
 model: {type: bass, weight: 0.7}
 agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "model.weight"));
+  EXPECT_TRUE(hasMessage(node, "model.weight"));
 }
 
-/// @brief Узел без имени не принимается.
-TEST(Config, RequiresNodeType)
-{
-  const abm::config::LoadResult result = loadText(R"(
-model: {params: {p: 0.03}}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
-
-  EXPECT_FALSE(result.config.has_value());
-  EXPECT_TRUE(hasMessage(result, "model.type"));
-}
-
-/// @brief Каждый обязательный блок сообщается отдельно.
+// каждый обязательный блок сообщается отдельно.
 TEST(Config, RequiresMandatoryBlocks)
 {
   const abm::config::LoadResult result = loadText("seed: 7\n");
@@ -312,7 +322,7 @@ TEST(Config, RequiresMandatoryBlocks)
   EXPECT_TRUE(hasMessage(result, "time"));
 }
 
-/// @brief Значения нецелых типов не принимаются там, где ожидается целое.
+// значения нецелых типов не принимаются там, где ожидается целое.
 TEST(Config, RejectsNonIntegerValues)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -328,101 +338,29 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_TRUE(hasMessage(result, "seed"));
 }
 
-/// @brief Блок output задаёт формат и путь.
-TEST(Config, ReadsOutputBlock)
+// блок output требует и format, и path.
+TEST(Config, RequiresOutputFormatAndPath)
 {
-  const abm::config::LoadResult result = loadText(R"(
-model: {type: bass}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-)");
-
-  ASSERT_TRUE(result.config.has_value());
-  EXPECT_EQ("csv", result.config->output.format);
-  EXPECT_EQ("out/bass.csv", result.config->output.path);
-}
-
-/// @brief Путь обязателен, если блок output задан.
-TEST(Config, RequiresOutputPath)
-{
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult withoutPath = loadText(R"(
 model: {type: bass}
 agents: {count: 1}
 time: {steps: 1}
 output: {format: csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "output.path"));
-}
+  EXPECT_TRUE(hasMessage(withoutPath, "output.path"));
 
-/// @brief Формат обязателен, если блок output задан.
-TEST(Config, RequiresOutputFormat)
-{
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult withoutFormat = loadText(R"(
 model: {type: bass}
 agents: {count: 1}
 time: {steps: 1}
 output: {path: out/bass.csv}
 )");
 
-  EXPECT_TRUE(hasMessage(result, "output.format"));
+  EXPECT_TRUE(hasMessage(withoutFormat, "output.format"));
 }
 
-/// @brief Метрики читаются в том же порядке, что заданы.
-TEST(Config, ReadsMetrics)
-{
-  const abm::config::LoadResult result = loadText(R"(
-model: {type: bass}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {name: adopted, type: count, param: adopted}
-  - {name: fraction, type: mean, param: adopted}
-)");
-
-  ASSERT_TRUE(result.config.has_value());
-  ASSERT_EQ(2u, result.config->metrics.size());
-  EXPECT_EQ("adopted", result.config->metrics[0].name);
-  EXPECT_EQ("count", result.config->metrics[0].type);
-  EXPECT_EQ("adopted", result.config->metrics[0].param);
-  EXPECT_EQ("fraction", result.config->metrics[1].name);
-  EXPECT_EQ("mean", result.config->metrics[1].type);
-  EXPECT_EQ("adopted", result.config->metrics[1].param);
-}
-
-/// @brief Метрика без имени колонки не принимается.
-TEST(Config, RequiresMetricName)
-{
-  const abm::config::LoadResult result = loadText(R"(
-model: {type: bass}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {type: count, param: adopted}
-)");
-
-  EXPECT_TRUE(hasMessage(result, "metrics[0].name"));
-}
-
-/// @brief Метрика без поля-параметра не принимается.
-TEST(Config, RequiresMetricParam)
-{
-  const abm::config::LoadResult result = loadText(R"(
-model: {type: bass}
-agents: {count: 1}
-time: {steps: 1}
-output: {format: csv, path: out/bass.csv}
-metrics:
-  - {name: adopted, type: count}
-)");
-
-  EXPECT_TRUE(hasMessage(result, "metrics[0].param"));
-}
-
-/// @brief Имена метрик должны различаться: иначе колонки не различить.
+// имена метрик должны различаться: иначе колонки не различить.
 TEST(Config, RejectsDuplicateMetricNames)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -439,7 +377,7 @@ metrics:
   EXPECT_TRUE(hasMessage(result, "metrics[1].name"));
 }
 
-/// @brief Метрики задаются списком, а не словарём.
+// метрики задаются списком, а не словарём.
 TEST(Config, RejectsMetricsThatIsNotAList)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -453,7 +391,7 @@ metrics: {name: adopted}
   EXPECT_TRUE(hasMessage(result, "metrics"));
 }
 
-/// @brief Сообщаются все ошибки сразу, а не первая.
+// сообщаются все ошибки сразу, а не первая.
 TEST(Config, CollectsAllErrors)
 {
   const abm::config::LoadResult result = loadText(R"(
@@ -469,14 +407,14 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_EQ(3u, result.messages.size());
 }
 
-/// @brief Корень конфига — словарь блоков, а не что-то другое.
+// корень конфига — словарь блоков, а не что-то другое.
 TEST(Config, RejectsNonMapRoot)
 {
   EXPECT_FALSE(loadText("- a\n- b\n").config.has_value());
   EXPECT_FALSE(loadText("42\n").config.has_value());
 }
 
-/// @brief Синтаксически битый YAML сообщается ошибкой, а не исключением.
+// синтаксически битый YAML сообщается ошибкой, а не исключением.
 TEST(Config, ReportsBrokenYamlAsError)
 {
   const abm::config::LoadResult result = loadFixture("broken.yaml");
@@ -486,7 +424,7 @@ TEST(Config, ReportsBrokenYamlAsError)
   EXPECT_EQ(abm::common::LogLevel::Error, result.messages.front().level);
 }
 
-/// @brief Отсутствующий файл сообщается ошибкой, а не исключением.
+// отсутствующий файл сообщается ошибкой, а не исключением.
 TEST(Config, ReportsMissingFileAsError)
 {
   const abm::config::LoadResult result = loadFixture("nosuch.yaml");
@@ -496,7 +434,7 @@ TEST(Config, ReportsMissingFileAsError)
   EXPECT_EQ(abm::common::LogLevel::Error, result.messages.front().level);
 }
 
-/// @brief Документ без блоков (файл из одних комментариев) — ошибка о словаре блоков.
+// документ без блоков (файл из одних комментариев) — ошибка о словаре блоков.
 TEST(Config, RejectsDocumentWithoutBlocks)
 {
   const abm::config::LoadResult result = loadFixture("noBlocks.yaml");
@@ -507,7 +445,7 @@ TEST(Config, RejectsDocumentWithoutBlocks)
   EXPECT_EQ("конфиг должен быть словарём блоков", result.messages.front().text);
 }
 
-/// @brief Конфиг из файла читается целиком: блоки, вывод и метрики.
+// конфиг из файла читается целиком: блоки, вывод и метрики.
 TEST(Config, LoadsFullFixture)
 {
   const abm::config::LoadResult result = loadFixture("full.yaml");

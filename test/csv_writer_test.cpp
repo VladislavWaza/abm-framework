@@ -31,7 +31,7 @@ std::filesystem::path tempPath(const std::string& name)
 
 } // namespace
 
-/// @brief CsvWriter пишет заголовок и строки.
+// csvWriter пишет заголовок и строки.
 TEST(CsvWriter, WritesHeaderAndRows)
 {
   const std::filesystem::path path = tempPath("abm_csv_writer_rows.csv");
@@ -47,7 +47,7 @@ TEST(CsvWriter, WritesHeaderAndRows)
   std::filesystem::remove(path);
 }
 
-/// @brief Поля с запятой и кавычкой экранируются.
+// поля с запятой и кавычкой экранируются.
 TEST(CsvWriter, EscapesCommaAndQuote)
 {
   const std::filesystem::path path = tempPath("abm_csv_writer_escape.csv");
@@ -66,7 +66,7 @@ TEST(CsvWriter, EscapesCommaAndQuote)
   std::filesystem::remove(path);
 }
 
-/// @brief CsvWriter создаёт родительские каталоги.
+// csvWriter создаёт родительские каталоги.
 TEST(CsvWriter, CreatesParentDirectories)
 {
   const std::filesystem::path directory = tempPath("abm_csv_writer_nested");

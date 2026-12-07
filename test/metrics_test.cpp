@@ -38,7 +38,7 @@ abm::config::SimulationConfig bassMetricsConfig()
 
 } // namespace
 
-/// @brief Система метрик складывает значение плановой метрики на каждом шаге.
+// система метрик складывает значение плановой метрики на каждом шаге.
 TEST(MetricsSystem, RecordsPlannedMetricForEachStep)
 {
   abm::core::DescriptorRegistry descriptors;

@@ -66,7 +66,7 @@ struct Traits<LazyProbe>
 namespace
 {
 
-/// @brief Отражение типа регистрирует мета-поля с доступом на чтение и запись
+// отражение типа регистрирует мета-поля с доступом на чтение и запись.
 TEST(Reflection, ReflectRegistersMetaFieldsWithReadWriteAccess)
 {
   abm::core::Traits<abm::components::BassParams>::reflect();
@@ -88,7 +88,7 @@ TEST(Reflection, ReflectRegistersMetaFieldsWithReadWriteAccess)
   EXPECT_TRUE(descriptor.emplace != nullptr);
 }
 
-/// @brief Дескриптор компонента не регистрирует мету — её регистрирует владелец регистрации.
+// дескриптор компонента не регистрирует мету — её регистрирует владелец регистрации.
 TEST(Reflection, ComponentDescriptorDoesNotRegisterMeta)
 {
   const abm::core::ComponentDescriptor descriptor = abm::core::makeComponentDescriptor<LazyProbe>();
@@ -101,7 +101,7 @@ TEST(Reflection, ComponentDescriptorDoesNotRegisterMeta)
   EXPECT_TRUE(entt::resolve<LazyProbe>().data("value"_hs));
 }
 
-/// @brief Повторное отражение типа не меняет его дескриптор и регистрацию полей.
+// повторное отражение типа не меняет его дескриптор и регистрацию полей.
 TEST(Reflection, ReflectIsIdempotent)
 {
   abm::core::Traits<abm::components::BassParams>::reflect();
@@ -116,7 +116,7 @@ TEST(Reflection, ReflectIsIdempotent)
   EXPECT_EQ(first.id, second.id);
 }
 
-/// @brief Поле без свойства доступа доступно только на чтение.
+// поле без свойства доступа доступно только на чтение.
 TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
 {
   abm::core::Traits<abm::components::State>::reflect();
@@ -128,7 +128,7 @@ TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
   EXPECT_TRUE(abm::core::canRead(adopted));
 }
 
-/// @brief Поле с доступом write не читается, поле read_only не пишется.
+// поле с доступом write не читается, поле read_only не пишется.
 TEST(Reflection, FieldAccessWriteIsNotReadable)
 {
   abm::core::Traits<ProbeParams>::reflect();
@@ -144,7 +144,7 @@ TEST(Reflection, FieldAccessWriteIsNotReadable)
   EXPECT_TRUE(abm::core::canRead(readOnly));
 }
 
-/// @brief Тип без рефлексии не виден в реестре EnTT.
+// тип без рефлексии не виден в реестре EnTT.
 TEST(Reflection, ComponentWithoutReflectionIsInvisible)
 {
   const entt::meta_type neverReflected = entt::resolve<NeverReflected>();
@@ -159,7 +159,7 @@ TEST(Reflection, ComponentWithoutReflectionIsInvisible)
   EXPECT_EQ(0u, registered);
 }
 
-/// @brief Значение, записанное через metaSet, читается обратно через metaGet.
+// значение, записанное через metaSet, читается обратно через metaGet.
 TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
 {
   abm::core::Traits<abm::components::BassParams>::reflect();
@@ -174,7 +174,7 @@ TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
   EXPECT_DOUBLE_EQ(0.05, params.q);
 }
 
-/// @brief metaGet и metaSet отвергают незарегистрированное поле.
+// metaGet и metaSet отвергают незарегистрированное поле.
 TEST(Reflection, MetaGetAndMetaSetRejectUnknownField)
 {
   abm::core::Traits<abm::components::BassParams>::reflect();
@@ -187,7 +187,7 @@ TEST(Reflection, MetaGetAndMetaSetRejectUnknownField)
   EXPECT_DOUBLE_EQ(0.01, params.p);
 }
 
-/// @brief emplace через дескриптор добавляет сущности компонент со значением по умолчанию.
+// emplace через дескриптор добавляет сущности компонент со значением по умолчанию.
 TEST(Reflection, DescriptorEmplaceInsertsValueInitializedComponent)
 {
   abm::core::registry reg;

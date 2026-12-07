@@ -12,7 +12,7 @@ namespace
 
 using namespace abm::config;
 
-/// @brief Вид значения и доступ «как есть» для всех видов дерева.
+// вид значения и доступ «как есть» для всех видов дерева.
 TEST(Value, KeepsKindAndValueAsIs)
 {
   EXPECT_EQ(Value::Type::Null, Value{}.type());

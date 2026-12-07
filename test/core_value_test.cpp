@@ -4,8 +4,8 @@
 
 #include "core/Value.h"
 
-/// @brief Приведение значения поля к другому виду.
-TEST(CoreValue, ConvertsBetweenKinds)
+// правила приведения значения поля: bool, целое, дробное и признаки дробности.
+TEST(CoreValue, ConvertsAndDetectsReal)
 {
   EXPECT_DOUBLE_EQ(1.0, abm::core::toReal(abm::core::Value{true}));
   EXPECT_DOUBLE_EQ(0.0, abm::core::toReal(abm::core::Value{false}));
@@ -17,11 +17,7 @@ TEST(CoreValue, ConvertsBetweenKinds)
 
   EXPECT_TRUE(abm::core::toBoolean(abm::core::Value{0.5}));
   EXPECT_FALSE(abm::core::toBoolean(abm::core::Value{std::int64_t{0}}));
-}
 
-/// @brief Признаки дробности значения.
-TEST(CoreValue, DetectsRealAndFraction)
-{
   EXPECT_TRUE(abm::core::isReal(abm::core::Value{0.5}));
   EXPECT_FALSE(abm::core::isReal(abm::core::Value{std::int64_t{1}}));
 
