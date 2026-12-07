@@ -48,6 +48,10 @@ add_executable(csv_writer_test csv_writer_test.cpp)
 
 target_link_libraries(csv_writer_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(expr_test expr_test.cpp)
+
+target_link_libraries(expr_test PRIVATE abm-framework GTest::gtest_main)
+
 include(GoogleTest)
 gtest_discover_tests(ecs_core_test)
 gtest_discover_tests(reflection_test)
@@ -61,3 +65,4 @@ gtest_discover_tests(bass_system_test)
 gtest_discover_tests(sim_runtime_test)
 gtest_discover_tests(metrics_test)
 gtest_discover_tests(csv_writer_test)
+gtest_discover_tests(expr_test)

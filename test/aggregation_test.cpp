@@ -32,13 +32,13 @@ protected:
 }; // class AggregationTest
 
 /// Значение метрики целого вида.
-std::int64_t asInteger(const abm::core::MetricValue& value)
+std::int64_t asInteger(const abm::core::Value& value)
 {
   return std::get<std::int64_t>(value);
 }
 
 /// Значение метрики дробного вида.
-double asReal(const abm::core::MetricValue& value)
+double asReal(const abm::core::Value& value)
 {
   return std::get<double>(value);
 }

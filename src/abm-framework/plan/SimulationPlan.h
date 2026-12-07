@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,14 +11,23 @@
 #include "common/Log.h"
 #include "core/Descriptors.h"
 #include "core/Reflection.h"
+#include "expr/Expression.h"
 
 namespace abm::plan
 {
 
+/// Режим вычисления параметра.
+enum class BindingMode
+{
+  Static, ///< Вычислить один раз при сборке.
+  Dynamic ///< Вычислять на каждом шаге.
+}; // enum class BindingMode
+
 /// Параметр модели, разрешённый в поле компонента.
 struct Binding : abm::core::FieldReference
 {
-  entt::meta_any value; ///< Значение точного типа поля.
+  std::shared_ptr<const abm::expr::Expression> expression; ///< Выражение параметра.
+  BindingMode mode{BindingMode::Static};                   ///< Режим вычисления.
 }; // struct Binding
 
 /// Метрика, разрешённая в поле компонента.

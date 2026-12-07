@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <entt/entt.hpp>
 
 #include "core/Descriptors.h"
@@ -86,6 +88,64 @@ template<typename T>
 {
   const entt::meta_data data = component.type().data(field);
   return data && data.set(entt::meta_handle{component}, value);
+}
+
+/// Преобразовать значение поля из мета-обёртки в общее значение.
+/// @param value Значение поля.
+/// @return Значение bool/int64/double; при неизвестном типе — 0.0.
+[[nodiscard]] inline Value metaValue(const entt::meta_any& value)
+{
+  if(value.type().info() == entt::type_id<bool>())
+    return value.cast<bool>();
+
+  if(value.type().is_integral())
+  {
+    entt::meta_any converted = value;
+
+    if(converted.allow_cast<std::int64_t>())
+      return converted.cast<std::int64_t>();
+  }
+
+  if(value.type().is_arithmetic())
+  {
+    entt::meta_any converted = value;
+
+    if(converted.allow_cast<double>())
+      return converted.cast<double>();
+  }
+
+  return Value{0.0};
+}
+
+/// Преобразовать общее значение в мета-обёртку заданного типа поля.
+/// @param value Общее значение.
+/// @param fieldType Тип поля.
+/// @return Мета-значение или nullopt, если преобразование невозможно.
+[[nodiscard]] inline std::optional<entt::meta_any> metaAnyFromValue(const Value& value,
+                                                                    const entt::meta_type& fieldType)
+{
+  entt::meta_any converted = std::visit([](const auto& item) { return entt::meta_any{item}; }, value);
+
+  if(!converted.allow_cast(fieldType))
+    return std::nullopt;
+
+  return converted;
+}
+
+/// Записать общее значение в поле компонента.
+/// @param component Компонент как meta_any.
+/// @param field Идентификатор поля.
+/// @param value Общее значение.
+/// @return true, если поле найдено и значение приведено к его типу.
+[[nodiscard]] inline bool metaSetValue(entt::meta_any& component, const entt::id_type field, const Value& value)
+{
+  const entt::meta_data data = component.type().data(field);
+
+  if(!data)
+    return false;
+
+  const std::optional<entt::meta_any> converted = metaAnyFromValue(value, data.type());
+  return converted && data.set(entt::meta_handle{component}, *converted);
 }
 
 } // namespace abm::core

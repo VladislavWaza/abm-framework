@@ -41,8 +41,8 @@ struct ModelDescriptor
   std::vector<entt::id_type> bufferedComponents; ///< Компоненты модели, которым нужен двойной буфер.
 }; // struct ModelDescriptor
 
-/// Значение метрики
-using MetricValue = std::variant<std::int64_t, double>;
+/// Значение выражения, поля или метрики.
+using Value = std::variant<bool, std::int64_t, double>;
 
 /// Агрегация как состояние: кормится значениями поля по одному, отдаёт метрику.
 class Aggregation
@@ -57,7 +57,7 @@ public:
   /// @param value Значение поля в его точном типе.
   virtual void add(const entt::meta_any& value) = 0;
   /// Значение метрики по накопленному.
-  virtual MetricValue result() const = 0;
+  virtual Value result() const = 0;
 }; // class Aggregation
 
 /// Дескриптор агрегации

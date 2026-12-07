@@ -1,5 +1,8 @@
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
 
 #include <gtest/gtest.h>
 
@@ -32,6 +35,16 @@ abm::config::SimulationConfig bassConfig()
   config.output.format = "csv";
   config.output.path = "out.csv";
   return config;
+}
+
+/// Собрать спецификацию dynamic-параметра.
+abm::config::Value dynamicParam(std::string expression)
+{
+  std::map<std::string, abm::config::Value> spec;
+  spec["value"] = abm::config::Value{std::move(expression)};
+  spec["mode"] = abm::config::Value{std::string{"dynamic"}};
+
+  return abm::config::Value{std::move(spec)};
 }
 
 /// Сколько агентов в мире.
@@ -118,4 +131,63 @@ TEST(SimulationRunner, RunsBassForPlannedSteps)
   runner.run(simulation);
 
   EXPECT_EQ(3u, adoptedCount(simulation.registry()));
+}
+
+/// @brief dynamic-параметр обновляется на каждом шаге.
+TEST(SimulationRunner, UpdatesDynamicParameterEachStep)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["p"] = dynamicParam("p + 0.1");
+  config.model.params["q"] = 0.0;
+  config.agents.count = 1;
+  config.time.steps = 2;
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [](const abm::components::BassParams& params)
+    {
+      EXPECT_DOUBLE_EQ(0.2, params.p);
+    });
+}
+
+/// @brief Несколько dynamic-параметров вычисляются по старому снимку.
+TEST(SimulationRunner, UpdatesDynamicParametersFromSnapshot)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["p"] = dynamicParam("0.5");
+  config.model.params["q"] = dynamicParam("p + 1");
+  config.agents.count = 1;
+  config.time.steps = 1;
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [](const abm::components::BassParams& params)
+    {
+      EXPECT_DOUBLE_EQ(0.5, params.p);
+      EXPECT_DOUBLE_EQ(1.0, params.q);
+    });
 }

@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -165,6 +166,16 @@ bool hasWarning(const abm::plan::PlanResult& result, const std::string& label)
   return false;
 }
 
+/// Собрать спецификацию параметра из выражения и режима.
+abm::config::Value paramSpec(std::string expression, std::string mode)
+{
+  std::map<std::string, abm::config::Value> spec;
+  spec["value"] = abm::config::Value{std::move(expression)};
+  spec["mode"] = abm::config::Value{std::move(mode)};
+
+  return abm::config::Value{std::move(spec)};
+}
+
 /// Найти биндинг параметра по имени поля.
 const abm::plan::Binding* bindingFor(const abm::plan::SimulationPlan& plan, const std::string& field)
 {
@@ -177,6 +188,25 @@ const abm::plan::Binding* bindingFor(const abm::plan::SimulationPlan& plan, cons
   }
 
   return nullptr;
+}
+
+/// Вычислить значение static-биндинга в тестовом контексте.
+abm::core::Value bindingValue(const abm::plan::Binding& binding)
+{
+  struct Context final : abm::expr::EvalContext
+  {
+    abm::core::Value field(const abm::core::FieldReference&) const override
+    {
+      return abm::core::Value{0.0};
+    }
+
+    std::int64_t step() const override
+    {
+      return 0;
+    }
+  }; // struct Context
+
+  return binding.expression->evaluate(Context{});
 }
 
 /// Найти метрик-биндинг по имени колонки.
@@ -243,8 +273,8 @@ TEST_F(PlanTest, BuildsPlanForBassDescriptor)
   ASSERT_NE(nullptr, p);
   ASSERT_NE(nullptr, q);
   EXPECT_EQ(entt::type_hash<abm::components::BassParams>::value(), p->component);
-  EXPECT_DOUBLE_EQ(0.03, p->value.cast<double>());
-  EXPECT_DOUBLE_EQ(0.38, q->value.cast<double>());
+  EXPECT_DOUBLE_EQ(0.03, std::get<double>(bindingValue(*p)));
+  EXPECT_DOUBLE_EQ(0.38, std::get<double>(bindingValue(*q)));
   EXPECT_TRUE(plan.metrics.empty());
 }
 
@@ -336,11 +366,64 @@ TEST_F(PlanTest, RejectsAmbiguousParamField)
   EXPECT_TRUE(hasError(result, "параметр \"writable\""));
 }
 
-/// @brief Строка-выражение: слой выражений ещё не реализован.
-TEST_F(PlanTest, RejectsExpressionStringParam)
+/// @brief static-выражение с step отвергается.
+TEST_F(PlanTest, RejectsStaticExpressionWithStep)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.model.params["p"] = std::string{"0.03 + step"};
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_FALSE(result.plan.has_value());
+  EXPECT_TRUE(hasError(result, "параметр \"p\""));
+}
+
+/// @brief static-выражение с полем отвергается.
+TEST_F(PlanTest, RejectsStaticExpressionWithField)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["q"] = std::string{"q + 0.01"};
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_FALSE(result.plan.has_value());
+  EXPECT_TRUE(hasError(result, "параметр \"q\""));
+}
+
+/// @brief dynamic-выражение с step принимается.
+TEST_F(PlanTest, AcceptsDynamicExpression)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = paramSpec("0.03 + 0.01*step", "dynamic");
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_EQ(abm::plan::BindingMode::Dynamic, binding->mode);
+  EXPECT_TRUE(binding->expression->usesStep());
+}
+
+/// @brief Неизвестный режим — ошибка.
+TEST_F(PlanTest, RejectsUnknownParamMode)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = paramSpec("0.03", "fast");
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_FALSE(result.plan.has_value());
+  EXPECT_TRUE(hasError(result, "параметр \"p\".mode"));
+}
+
+/// @brief Вызовы функций в ABM-14 ещё не поддерживаются.
+TEST_F(PlanTest, RejectsFunctionCall)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = paramSpec("mean(adopted)", "dynamic");
 
   const abm::plan::PlanResult result = build(config);
 
@@ -362,7 +445,7 @@ TEST_F(PlanTest, TruncatesRealToIntegerWithWarning)
 
   const abm::plan::Binding* integer = bindingFor(*result.plan, "integer");
   ASSERT_NE(nullptr, integer);
-  EXPECT_EQ(std::int64_t{0}, integer->value.cast<std::int64_t>());
+  EXPECT_EQ(std::int64_t{0}, std::get<std::int64_t>(bindingValue(*integer)));
 }
 
 /// @brief Целые принимаются узким целым полем на границах его диапазона.
@@ -377,7 +460,8 @@ TEST_F(PlanTest, AcceptsNarrowFieldBoundaries)
   ASSERT_TRUE(highResult.plan.has_value());
   const abm::plan::Binding* highBinding = bindingFor(*highResult.plan, "narrow");
   ASSERT_NE(nullptr, highBinding);
-  EXPECT_EQ(std::numeric_limits<std::int32_t>::max(), highBinding->value.cast<std::int32_t>());
+  EXPECT_EQ(std::numeric_limits<std::int32_t>::max(),
+            std::get<std::int64_t>(bindingValue(*highBinding)));
 
   abm::config::SimulationConfig low = configFor("probe");
   low.model.params["narrow"] = std::int64_t{std::numeric_limits<std::int32_t>::min()};
@@ -388,7 +472,8 @@ TEST_F(PlanTest, AcceptsNarrowFieldBoundaries)
   ASSERT_TRUE(lowResult.plan.has_value());
   const abm::plan::Binding* lowBinding = bindingFor(*lowResult.plan, "narrow");
   ASSERT_NE(nullptr, lowBinding);
-  EXPECT_EQ(std::numeric_limits<std::int32_t>::min(), lowBinding->value.cast<std::int32_t>());
+  EXPECT_EQ(std::numeric_limits<std::int32_t>::min(),
+            std::get<std::int64_t>(bindingValue(*lowBinding)));
 }
 
 /// @brief Целые принимаются целым полем на границах int64.
@@ -403,7 +488,8 @@ TEST_F(PlanTest, AcceptsInt64FieldBoundaries)
   ASSERT_TRUE(highResult.plan.has_value());
   const abm::plan::Binding* highBinding = bindingFor(*highResult.plan, "integer");
   ASSERT_NE(nullptr, highBinding);
-  EXPECT_EQ(std::numeric_limits<std::int64_t>::max(), highBinding->value.cast<std::int64_t>());
+  EXPECT_EQ(std::numeric_limits<std::int64_t>::max(),
+            std::get<std::int64_t>(bindingValue(*highBinding)));
 
   abm::config::SimulationConfig low = configFor("probe");
   low.model.params["integer"] = std::numeric_limits<std::int64_t>::min();
@@ -414,7 +500,8 @@ TEST_F(PlanTest, AcceptsInt64FieldBoundaries)
   ASSERT_TRUE(lowResult.plan.has_value());
   const abm::plan::Binding* lowBinding = bindingFor(*lowResult.plan, "integer");
   ASSERT_NE(nullptr, lowBinding);
-  EXPECT_EQ(std::numeric_limits<std::int64_t>::min(), lowBinding->value.cast<std::int64_t>());
+  EXPECT_EQ(std::numeric_limits<std::int64_t>::min(),
+            std::get<std::int64_t>(bindingValue(*lowBinding)));
 }
 
 /// @brief Целое вне диапазона узкого поля — ошибка сверху и снизу.
@@ -450,7 +537,7 @@ TEST_F(PlanTest, AcceptsRealForFloatField)
 
   const abm::plan::Binding* single = bindingFor(*result.plan, "single");
   ASSERT_NE(nullptr, single);
-  EXPECT_FLOAT_EQ(0.5f, single->value.cast<float>());
+  EXPECT_DOUBLE_EQ(0.5, std::get<double>(bindingValue(*single)));
 }
 
 /// @brief Логическое значение пишется в логическое поле.
@@ -466,7 +553,7 @@ TEST_F(PlanTest, AcceptsBooleanForBoolField)
 
   const abm::plan::Binding* flag = bindingFor(*result.plan, "flag");
   ASSERT_NE(nullptr, flag);
-  EXPECT_TRUE(flag->value.cast<bool>());
+  EXPECT_TRUE(std::get<bool>(bindingValue(*flag)));
 }
 
 /// @brief Метрики резолвятся в поля с правом чтения.

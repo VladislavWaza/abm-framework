@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "core/Reflection.h"
+#include "expr/ExpressionParser.h"
 
 namespace abm::plan
 {
@@ -35,6 +36,21 @@ bool fitsIntegral(const std::int64_t value, const entt::meta_type& fieldType)
   const std::int64_t limit = std::int64_t{1} << (bits - 1);
   return value >= -limit && value < limit;
 }
+
+/// Контекст для вычисления static-выражений: поля и step в них запрещены.
+class StaticContext final : public abm::expr::EvalContext
+{
+public:
+  core::Value field(const core::FieldReference&) const override
+  {
+    return core::Value{0.0};
+  }
+
+  std::int64_t step() const override
+  {
+    return 0;
+  }
+}; // class StaticContext
 
 } // namespace
 
@@ -89,12 +105,6 @@ std::optional<abm::core::FieldReference> Planner::resolveFieldReference(
 bool Planner::convertToField(const abm::config::Value& source, const std::string_view label,
                              const entt::meta_type& fieldType, entt::meta_any& out)
 {
-  if(source.type() == abm::config::Value::Type::Text)
-  {
-    addError(label, "значения-выражения пока не поддерживаются");
-    return false;
-  }
-
   std::optional<entt::meta_any> converted;
 
   if(fieldType.info() == entt::type_id<bool>())
@@ -133,10 +143,53 @@ bool Planner::convertToField(const abm::config::Value& source, const std::string
   return true;
 }
 
+std::optional<Planner::ParsedParam> Planner::parseParamSpec(const abm::config::Value& source,
+                                                            const std::string_view label)
+{
+  if(source.type() != abm::config::Value::Type::Map)
+    return ParsedParam{source, BindingMode::Static};
+
+  const auto& spec = source.asMap();
+  const auto valueIt = spec.find("value");
+  const auto modeIt = spec.find("mode");
+
+  for(const auto& field : spec)
+  {
+    if(field.first != "value" && field.first != "mode")
+      addError(std::string{label} + '.' + field.first, "неизвестный ключ (ожидаются: value, mode)");
+  }
+
+  if(valueIt == spec.end())
+  {
+    addError(label, "ожидается value");
+    return std::nullopt;
+  }
+
+  BindingMode mode = BindingMode::Static;
+
+  if(modeIt != spec.end())
+  {
+    if(modeIt->second.type() != abm::config::Value::Type::Text)
+    {
+      addError(std::string{label} + ".mode", "ожидается static или dynamic");
+      return std::nullopt;
+    }
+
+    if(modeIt->second.asText() == "dynamic")
+      mode = BindingMode::Dynamic;
+    else if(modeIt->second.asText() != "static")
+    {
+      addError(std::string{label} + ".mode", "ожидается static или dynamic");
+      return std::nullopt;
+    }
+  }
+
+  return ParsedParam{valueIt->second, mode};
+}
+
 std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
                                                const std::vector<abm::core::ComponentDescriptor>& components)
 {
-  // TODO(ABM_14): разобрать {value, mode} и строки-выражения.
   const std::string label = "параметр \"" + std::string{key} + "\"";
   const std::optional<abm::core::FieldReference> match = resolveFieldReference(label, key, components);
 
@@ -157,12 +210,64 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
     return std::nullopt;
   }
 
-  entt::meta_any converted;
+  const std::optional<ParsedParam> spec = parseParamSpec(value, label);
 
-  if(!convertToField(value, label, field.type(), converted))
+  if(!spec)
     return std::nullopt;
 
-  return Binding{{match->component, match->field}, std::move(converted)};
+  std::shared_ptr<const abm::expr::Expression> expression;
+
+  if(spec->value.type() == abm::config::Value::Type::Text)
+  {
+    const abm::expr::ParseResult parsed = abm::expr::ExpressionParser::parse(
+      spec->value.asText(), [&](const std::string_view name)
+      {
+        return resolveFieldReference(label, name, components);
+      });
+
+    if(!parsed.expression)
+    {
+      addError(label, parsed.error);
+      return std::nullopt;
+    }
+
+    expression = parsed.expression;
+  }
+  else
+  {
+    entt::meta_any converted;
+
+    if(!convertToField(spec->value, label, field.type(), converted))
+      return std::nullopt;
+
+    expression = abm::expr::Expression::literal(abm::core::metaValue(converted));
+  }
+
+  if(expression->usesCalls())
+  {
+    addError(label, "функции пока не поддерживаются");
+    return std::nullopt;
+  }
+
+  if(spec->mode == BindingMode::Static && (expression->usesFields() || expression->usesStep()))
+  {
+    addError(label, "static-выражение не может использовать поля или step");
+    return std::nullopt;
+  }
+
+  if(spec->mode == BindingMode::Static)
+  {
+    const StaticContext context;
+    const abm::core::Value value = expression->evaluate(context);
+
+    if(!abm::core::metaAnyFromValue(value, field.type()))
+    {
+      addError(label, "значение несовместимо с типом поля");
+      return std::nullopt;
+    }
+  }
+
+  return Binding{{match->component, match->field}, expression, spec->mode};
 }
 
 std::optional<MetricBinding>

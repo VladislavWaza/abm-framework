@@ -10,6 +10,8 @@
 
 #include "common/Random.h"
 #include "core/Reflection.h"
+#include "expr/RuntimeContext.h"
+#include "systems/DynamicParamsSystem.h"
 #include "systems/MetricsCollector.h"
 #include "systems/MetricsSystem.h"
 
@@ -19,15 +21,18 @@ namespace abm::sim
 namespace
 {
 
-/// Применить биндинги плана ко всем агентам.
+/// Применить static-биндинги плана ко всем агентам.
 /// @param registry Реестр мира.
 /// @param plan План с биндингами.
 /// @param agents Агенты, созданные по плану.
-void applyBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
-                   const std::vector<abm::core::entity>& agents)
+void applyStaticBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
+                         const std::vector<abm::core::entity>& agents)
 {
   for(const abm::plan::Binding& binding : plan.bindings)
   {
+    if(binding.mode != abm::plan::BindingMode::Static)
+      continue;
+
     auto* storage = registry.storage(binding.component);
     assert(storage != nullptr);
 
@@ -35,11 +40,14 @@ void applyBindings(abm::core::registry& registry, const abm::plan::SimulationPla
 
     for(const abm::core::entity agent : agents)
     {
+      const abm::expr::RuntimeContext context{registry, agent};
+      const abm::core::Value value = binding.expression->evaluate(context);
+
       void* instance = storage->value(agent);
       assert(instance != nullptr);
 
       entt::meta_any component = componentType.from_void(instance);
-      const bool written = abm::core::metaSet(component, binding.field, binding.value);
+      const bool written = abm::core::metaSetValue(component, binding.field, value);
       assert(written);
       static_cast<void>(written);
     }
@@ -92,16 +100,38 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
       component.emplace(registry, agent);
   }
 
-  applyBindings(registry, plan, agents);
+  applyStaticBindings(registry, plan, agents);
+
+  std::vector<abm::plan::Binding> dynamicBindings;
+
+  for(const abm::plan::Binding& binding : plan.bindings)
+  {
+    if(binding.mode == abm::plan::BindingMode::Dynamic)
+      dynamicBindings.push_back(binding);
+  }
 
   std::vector<abm::core::SystemDescriptor> systemPlaces = plan.systems;
   std::vector<std::unique_ptr<abm::core::System>> systems;
-  systems.reserve(plan.systems.size() + (plan.metrics.empty() ? 0u : 1u));
+  systems.reserve(plan.systems.size() + (dynamicBindings.empty() ? 0u : 1u) +
+                  (plan.metrics.empty() ? 0u : 1u));
 
   for(const abm::core::SystemDescriptor& descriptor : plan.systems)
   {
     assert(descriptor.create != nullptr);
     systems.push_back(descriptor.create());
+  }
+
+  if(!dynamicBindings.empty())
+  {
+    const abm::core::SystemDescriptor dynamicPlace{
+      .name = "dynamic_params",
+      .phase = abm::systems::DynamicParamsSystem::PHASE,
+      .priority = abm::systems::DynamicParamsSystem::PRIORITY,
+      .create = nullptr,
+    };
+
+    insertSystem(systems, systemPlaces, dynamicPlace,
+                 std::make_unique<abm::systems::DynamicParamsSystem>(std::move(dynamicBindings)));
   }
 
   if(!plan.metrics.empty())

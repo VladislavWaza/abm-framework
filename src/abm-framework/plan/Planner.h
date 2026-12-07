@@ -54,6 +54,19 @@ private:
   bool convertToField(const abm::config::Value& source, std::string_view label, const entt::meta_type& fieldType,
                       entt::meta_any& out);
 
+  /// Разобранная спецификация параметра.
+  struct ParsedParam
+  {
+    abm::config::Value value;           ///< Значение или выражение.
+    BindingMode mode{BindingMode::Static}; ///< Режим вычисления.
+  }; // struct ParsedParam
+
+  /// Разобрать `{value, mode}` или скалярное значение параметра.
+  /// @param source Значение из конфига.
+  /// @param label Сущность для сообщений.
+  /// @return Спецификация или nullopt при ошибке.
+  std::optional<ParsedParam> parseParamSpec(const abm::config::Value& source, std::string_view label);
+
   /// Разрешить ключ `params` в поле компонента модели.
   /// @param key Имя параметра из конфига.
   /// @param value Значение параметра.

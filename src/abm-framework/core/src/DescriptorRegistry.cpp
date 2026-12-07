@@ -37,7 +37,7 @@ public:
       ++m_count;
   }
 
-  MetricValue result() const override
+  Value result() const override
   {
     return m_count;
   }
@@ -92,7 +92,7 @@ public:
     m_value = m_value ? Op{}(*m_value, next) : next;
   }
 
-  MetricValue result() const override
+  Value result() const override
   {
     return m_value.value_or(T{});
   }
@@ -129,7 +129,7 @@ public:
     ++m_count;
   }
 
-  MetricValue result() const override
+  Value result() const override
   {
     return m_count ? m_sum / static_cast<double>(m_count) : 0.0;
   }
@@ -153,7 +153,7 @@ public:
     m_values.push_back(valueAs<double>(value));
   }
 
-  MetricValue result() const override
+  Value result() const override
   {
     if(m_values.empty())
       return 0.0;
@@ -234,7 +234,7 @@ private:
 class VarianceAggregation final : public SpreadAggregation
 {
 public:
-  MetricValue result() const override
+  Value result() const override
   {
     return variance();
   }
@@ -244,7 +244,7 @@ public:
 class StddevAggregation final : public SpreadAggregation
 {
 public:
-  MetricValue result() const override
+  Value result() const override
   {
     return std::sqrt(variance());
   }

@@ -37,8 +37,11 @@ void printMessages(const std::vector<abm::common::Message>& messages)
 /// Превратить значение метрики в строку CSV.
 /// @param value Значение метрики.
 /// @return Кратчайшее числовое представление без потери точности.
-std::string formatMetric(const abm::core::MetricValue& value)
+std::string formatMetric(const abm::core::Value& value)
 {
+  if(const auto* flag = std::get_if<bool>(&value); flag != nullptr)
+    return *flag ? "true" : "false";
+
   if(const auto* integer = std::get_if<std::int64_t>(&value); integer != nullptr)
     return std::to_string(*integer);
 
@@ -76,7 +79,7 @@ std::vector<std::vector<std::string>> metricRows(const abm::plan::SimulationPlan
                                                   const abm::systems::MetricsCollector& collector,
                                                   const std::int64_t steps)
 {
-  using MetricValues = std::map<std::string, abm::core::MetricValue>;
+  using MetricValues = std::map<std::string, abm::core::Value>;
   using MetricsByStep = std::map<std::int64_t, MetricValues>;
 
   MetricsByStep metricsByStep;
