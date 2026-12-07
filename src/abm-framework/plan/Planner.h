@@ -62,6 +62,35 @@ private:
   bool convertToField(const abm::core::Value& source, std::string_view label, const entt::meta_type& fieldType,
                       abm::core::Value& out);
 
+  /// Найти поле по имени и проверить, что в него можно писать параметром.
+  /// @param key Имя параметра из конфига.
+  /// @param label Сущность, к которой относится сообщение.
+  /// @param components Компоненты модели — область видимости ключа.
+  /// @return Ссылка на поле или nullopt, если писать нельзя (сообщение добавлено).
+  std::optional<abm::core::FieldReference>
+  resolveWritableField(std::string_view key, std::string_view label,
+                       const std::vector<abm::core::ComponentDescriptor>& components);
+
+  /// Собрать биндинг из значения конфига: выражение или литерал нужного типа.
+  /// @param field Поле-приёмник.
+  /// @param fieldType Тип поля-приёмника.
+  /// @param source Значение параметра из конфига.
+  /// @param label Сущность, к которой относится сообщение.
+  /// @param components Компоненты модели — область видимости полей выражения.
+  /// @return Биндинг или nullopt при ошибке (сообщение добавлено).
+  std::optional<Binding>
+  makeBinding(const abm::core::FieldReference& field, const entt::meta_type& fieldType,
+              const abm::config::Value& source, std::string_view label,
+              const std::vector<abm::core::ComponentDescriptor>& components);
+
+  /// Вычислить static-биндинг и заменить выражение литералом.
+  /// @param binding Биндинг в режиме Static.
+  /// @param fieldType Тип поля-приёмника.
+  /// @param label Сущность, к которой относится сообщение.
+  /// @return Биндинг с литералом или nullopt при ошибке (сообщение добавлено).
+  std::optional<Binding>
+  evaluateStaticBinding(Binding binding, const entt::meta_type& fieldType, std::string_view label);
+
   /// Разобранная спецификация параметра.
   struct ParsedParam
   {

@@ -224,10 +224,10 @@ std::optional<Planner::ParsedParam> Planner::parseParamSpec(const abm::config::V
   return ParsedParam{valueIt->second, mode};
 }
 
-std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
-                                               const std::vector<abm::core::ComponentDescriptor>& components)
+std::optional<abm::core::FieldReference>
+Planner::resolveWritableField(const std::string_view key, const std::string_view label,
+                              const std::vector<abm::core::ComponentDescriptor>& components)
 {
-  const std::string label = "параметр \"" + std::string{key} + "\"";
   const std::optional<abm::core::FieldReference> match = resolveFieldReference(label, key, components);
 
   if(!match)
@@ -253,7 +253,15 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
     return std::nullopt;
   }
 
-  const std::optional<ParsedParam> spec = parseParamSpec(value, label);
+  return match;
+}
+
+std::optional<Binding>
+Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_type& fieldType,
+                     const abm::config::Value& source, const std::string_view label,
+                     const std::vector<abm::core::ComponentDescriptor>& components)
+{
+  const std::optional<ParsedParam> spec = parseParamSpec(source, label);
 
   if(!spec)
     return std::nullopt;
@@ -281,9 +289,9 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
   }
   else
   {
-    const std::optional<abm::core::Value> source = coreValue(spec->value);
+    const std::optional<abm::core::Value> scalar = coreValue(spec->value);
 
-    if(!source)
+    if(!scalar)
     {
       addError(label, "ожидается скаляр или строка-выражение");
       return std::nullopt;
@@ -291,7 +299,7 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
 
     abm::core::Value converted;
 
-    if(!convertToField(*source, label, field.type(), converted))
+    if(!convertToField(*scalar, label, fieldType, converted))
       return std::nullopt;
 
     expression = abm::expr::Expression::literal(converted);
@@ -303,23 +311,48 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
     return std::nullopt;
   }
 
-  if(spec->mode == BindingMode::Static && (expression->usesFields() || expression->usesStep()))
+  return Binding{field, expression, spec->mode};
+}
+
+std::optional<Binding>
+Planner::evaluateStaticBinding(Binding binding, const entt::meta_type& fieldType, const std::string_view label)
+{
+  if(binding.expression->usesFields() || binding.expression->usesStep())
   {
     addError(label, "static-выражение не может использовать поля или step");
     return std::nullopt;
   }
 
-  if(spec->mode == BindingMode::Static)
-  {
-    abm::core::Value converted;
+  abm::core::Value converted;
 
-    if(!convertToField(expression->evaluate(), label, field.type(), converted))
-      return std::nullopt;
+  if(!convertToField(binding.expression->evaluate(), label, fieldType, converted))
+    return std::nullopt;
 
-    expression = abm::expr::Expression::literal(converted);
-  }
+  binding.expression = abm::expr::Expression::literal(converted);
+  return binding;
+}
 
-  return Binding{*match, expression, spec->mode};
+std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
+                                               const std::vector<abm::core::ComponentDescriptor>& components)
+{
+  const std::string label = "параметр \"" + std::string{key} + "\"";
+
+  const std::optional<abm::core::FieldReference> target = resolveWritableField(key, label, components);
+
+  if(!target)
+    return std::nullopt;
+
+  const entt::meta_type fieldType = entt::resolve(target->component).data(target->field).type();
+
+  std::optional<Binding> binding = makeBinding(*target, fieldType, value, label, components);
+
+  if(!binding)
+    return std::nullopt;
+
+  if(binding->mode == BindingMode::Static)
+    return evaluateStaticBinding(std::move(*binding), fieldType, label);
+
+  return binding;
 }
 
 std::optional<MetricBinding>
