@@ -20,6 +20,10 @@ add_executable(value_test value_test.cpp)
 
 target_link_libraries(value_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(core_value_test core_value_test.cpp)
+
+target_link_libraries(core_value_test PRIVATE abm-framework GTest::gtest_main)
+
 add_executable(registry_test registry_test.cpp)
 
 target_link_libraries(registry_test PRIVATE abm-framework GTest::gtest_main)
@@ -58,6 +62,7 @@ gtest_discover_tests(reflection_test)
 gtest_discover_tests(config_test)
 gtest_discover_tests(plan_test)
 gtest_discover_tests(value_test)
+gtest_discover_tests(core_value_test)
 gtest_discover_tests(registry_test)
 gtest_discover_tests(aggregation_test)
 gtest_discover_tests(random_test)

@@ -1,8 +1,11 @@
 #include "expr/Expression.h"
 
 #include <cassert>
+#include <memory>
+#include <type_traits>
 #include <utility>
 
+#include "core/Value.h"
 #include "expr/ExpressionNode.h"
 
 namespace abm::expr
@@ -11,86 +14,55 @@ namespace abm::expr
 namespace
 {
 
-/// Получить вещественное значение.
-/// @param value Значение выражения.
-/// @return Число как double.
-double asDouble(const core::Value& value)
-{
-  if(const auto* real = std::get_if<double>(&value))
-    return *real;
-
-  if(const auto* integer = std::get_if<std::int64_t>(&value))
-    return static_cast<double>(*integer);
-
-  return std::get<bool>(value) ? 1.0 : 0.0;
-}
-
-/// Получить целое значение.
-/// @param value Значение выражения.
-/// @return Число как int64.
-std::int64_t asInteger(const core::Value& value)
-{
-  if(const auto* integer = std::get_if<std::int64_t>(&value))
-    return *integer;
-
-  if(const auto* real = std::get_if<double>(&value))
-    return static_cast<std::int64_t>(*real);
-
-  return std::get<bool>(value) ? 1 : 0;
-}
-
-/// Есть ли среди значений вещественное.
+/// Вычислить бинарную операцию в типе T.
+/// @param op Оператор; деление приходит только для дробного типа.
 /// @param left Левое значение.
 /// @param right Правое значение.
-/// @return true, если результат должен быть double.
-bool hasReal(const core::Value& left, const core::Value& right)
+/// @return Результат операции.
+template<typename T>
+T arithmetic(const char op, const T left, const T right)
 {
-  return std::holds_alternative<double>(left) || std::holds_alternative<double>(right);
-}
-
-/// Вычислить бинарную операцию.
-/// @param op Оператор.
-/// @param left Левое значение.
-/// @param right Правое значение.
-/// @return Результат.
-core::Value binary(const char op, const core::Value& left, const core::Value& right)
-{
-  if(op == '/' || hasReal(left, right))
-  {
-    const double l = asDouble(left);
-    const double r = asDouble(right);
-
-    switch(op)
-    {
-      case '+':
-        return l + r;
-      case '-':
-        return l - r;
-      case '*':
-        return l * r;
-      case '/':
-        return r == 0.0 ? 0.0 : l / r;
-      default:
-        assert(false);
-        return 0.0;
-    }
-  }
-
-  const std::int64_t l = asInteger(left);
-  const std::int64_t r = asInteger(right);
-
   switch(op)
   {
     case '+':
-      return l + r;
+      return left + right;
     case '-':
-      return l - r;
+      return left - right;
     case '*':
-      return l * r;
+      return left * right;
     default:
-      assert(false);
-      return std::int64_t{0};
+      assert(op == '/');
+      return right == T{} ? T{} : left / right;
   }
+}
+
+/// Вычислить бинарную операцию над значениями.
+/// @param op Оператор.
+/// @param left Левое значение.
+/// @param right Правое значение.
+/// @return Результат; дробный при делении или дробном операнде.
+core::Value binary(const char op, const core::Value& left, const core::Value& right)
+{
+  if(op == '/' || core::isReal(left) || core::isReal(right))
+    return core::Value{arithmetic<double>(op, core::toReal(left), core::toReal(right))};
+
+  return core::Value{arithmetic<std::int64_t>(op, core::toInteger(left), core::toInteger(right))};
+}
+
+/// Сменить знак значения.
+/// @param value Значение выражения.
+/// @return Значение с обратным знаком в том же типе.
+core::Value negated(const core::Value& value)
+{
+  const auto negate = [](const auto item) -> core::Value
+  {
+    if constexpr(std::is_same_v<std::decay_t<decltype(item)>, bool>)
+      return -static_cast<std::int64_t>(item);
+
+    return -item;
+  };
+
+  return std::visit(negate, value);
 }
 
 /// Вычислить узел.
@@ -113,14 +85,7 @@ core::Value evaluateNode(const Expression::Node& node, const EvalContext& contex
     case Expression::Node::Type::Unary:
     {
       const core::Value value = evaluateNode(*node.args.front(), context);
-
-      if(node.op == '+')
-        return value;
-
-      if(const auto* real = std::get_if<double>(&value))
-        return -*real;
-
-      return -asInteger(value);
+      return node.op == '+' ? value : negated(value);
     }
 
     case Expression::Node::Type::Binary:
@@ -135,55 +100,40 @@ core::Value evaluateNode(const Expression::Node& node, const EvalContext& contex
   return 0.0;
 }
 
-/// Проверить, использует ли узел поля.
-/// @param node Узел AST.
-/// @return true, если есть обращение к полю.
-bool nodeUsesFields(const Expression::Node& node)
+/// Признаки того, что выражение использует поле, step или вызов.
+enum NodeFlags : unsigned
 {
-  if(node.type == Expression::Node::Type::Field)
-    return true;
+  UsesField = 1u,
+  UsesStep = 2u,
+  UsesCall = 4u,
+}; // enum NodeFlags
 
-  for(const auto& arg : node.args)
+/// Собрать признаки использования по поддереву за один проход.
+/// @param node Корень поддерева.
+/// @return Битовая маска NodeFlags.
+unsigned nodeFlags(const Expression::Node& node)
+{
+  unsigned flags = 0;
+
+  switch(node.type)
   {
-    if(nodeUsesFields(*arg))
-      return true;
+    case Expression::Node::Type::Field:
+      flags |= UsesField;
+      break;
+    case Expression::Node::Type::Step:
+      flags |= UsesStep;
+      break;
+    case Expression::Node::Type::Call:
+      flags |= UsesCall;
+      break;
+    default:
+      break;
   }
 
-  return false;
-}
+  for(const std::shared_ptr<const Expression::Node>& arg : node.args)
+    flags |= nodeFlags(*arg);
 
-/// Проверить, использует ли узел step.
-/// @param node Узел AST.
-/// @return true, если есть обращение к step.
-bool nodeUsesStep(const Expression::Node& node)
-{
-  if(node.type == Expression::Node::Type::Step)
-    return true;
-
-  for(const auto& arg : node.args)
-  {
-    if(nodeUsesStep(*arg))
-      return true;
-  }
-
-  return false;
-}
-
-/// Проверить, содержит ли узел вызов.
-/// @param node Узел AST.
-/// @return true, если есть вызов.
-bool nodeUsesCalls(const Expression::Node& node)
-{
-  if(node.type == Expression::Node::Type::Call)
-    return true;
-
-  for(const auto& arg : node.args)
-  {
-    if(nodeUsesCalls(*arg))
-      return true;
-  }
-
-  return false;
+  return flags;
 }
 
 /// Контекст, запрещающий чтение полей и step.
@@ -208,12 +158,13 @@ public:
 Expression::Expression(std::shared_ptr<const Node> root)
   : m_root{std::move(root)}
 {
-  if(m_root)
-  {
-    m_usesFields = nodeUsesFields(*m_root);
-    m_usesStep = nodeUsesStep(*m_root);
-    m_usesCalls = nodeUsesCalls(*m_root);
-  }
+  if(!m_root)
+    return;
+
+  const unsigned flags = nodeFlags(*m_root);
+  m_usesFields = (flags & UsesField) != 0u;
+  m_usesStep = (flags & UsesStep) != 0u;
+  m_usesCalls = (flags & UsesCall) != 0u;
 }
 
 std::shared_ptr<const Expression> Expression::literal(core::Value value)

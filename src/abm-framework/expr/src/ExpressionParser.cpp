@@ -2,9 +2,11 @@
 
 #include <charconv>
 #include <cctype>
+#include <optional>
 #include <string>
 #include <utility>
 
+#include "core/Value.h"
 #include "expr/ExpressionNode.h"
 
 namespace abm::expr
@@ -15,6 +17,20 @@ namespace
 
 using Node = Expression::Node;
 using NodePtr = std::shared_ptr<const Node>;
+
+/// Разобрать число в типе T как литерал выражения.
+/// @param token Текст числа.
+/// @return Значение или nullopt, если текст не является числом этого типа.
+template<typename T>
+std::optional<core::Value> readLiteral(const std::string& token)
+{
+  T value{};
+
+  if(std::from_chars(token.data(), token.data() + token.size(), value).ec != std::errc{})
+    return std::nullopt;
+
+  return core::Value{value};
+}
 
 /// Разобрать строку в AST.
 class Parser
@@ -49,33 +65,31 @@ public:
 private:
   NodePtr parseExpression()
   {
-    NodePtr left = parseTerm();
-
-    while(left)
-    {
-      if(match('+'))
-        left = binary('+', std::move(left), parseTerm());
-      else if(match('-'))
-        left = binary('-', std::move(left), parseTerm());
-      else
-        break;
-    }
-
-    return left;
+    return parseChain(&Parser::parseTerm, "+-");
   }
 
   NodePtr parseTerm()
   {
-    NodePtr left = parseUnary();
+    return parseChain(&Parser::parseUnary, "*/");
+  }
+
+  /// Разобрать левоассоциативную цепочку операторов.
+  /// @param next Разбор одного операнда.
+  /// @param ops Допустимые операторы.
+  /// @return Дерево цепочки или nullptr при ошибке.
+  NodePtr parseChain(NodePtr (Parser::*next)(), const std::string_view ops)
+  {
+    NodePtr left = (this->*next)();
 
     while(left)
     {
-      if(match('*'))
-        left = binary('*', std::move(left), parseUnary());
-      else if(match('/'))
-        left = binary('/', std::move(left), parseUnary());
-      else
+      skipSpaces();
+
+      if(m_pos >= m_text.size() || ops.find(m_text[m_pos]) == std::string_view::npos)
         break;
+
+      const char op = m_text[m_pos++];
+      left = binary(op, std::move(left), (this->*next)());
     }
 
     return left;
@@ -93,8 +107,7 @@ private:
       if(!operand)
         return nullptr;
 
-      auto node = std::make_shared<Node>();
-      node->type = Node::Type::Unary;
+      auto node = makeNode(Node::Type::Unary);
       node->op = op;
       node->args.push_back(std::move(operand));
       return node;
@@ -169,34 +182,17 @@ private:
     }
 
     const std::string token{m_text.substr(start, m_pos - start)};
-    auto node = std::make_shared<Node>();
-    node->type = Node::Type::Literal;
+    const std::optional<core::Value> literal =
+      real ? readLiteral<double>(token) : readLiteral<std::int64_t>(token);
 
-    if(real)
+    if(!literal)
     {
-      double value{};
-
-      if(std::from_chars(token.data(), token.data() + token.size(), value).ec != std::errc{})
-      {
-        fail("не удалось разобрать число");
-        return nullptr;
-      }
-
-      node->literal = value;
-    }
-    else
-    {
-      std::int64_t value{};
-
-      if(std::from_chars(token.data(), token.data() + token.size(), value).ec != std::errc{})
-      {
-        fail("не удалось разобрать число");
-        return nullptr;
-      }
-
-      node->literal = value;
+      fail("не удалось разобрать число");
+      return nullptr;
     }
 
+    auto node = makeNode(Node::Type::Literal);
+    node->literal = *literal;
     return node;
   }
 
@@ -211,18 +207,13 @@ private:
 
     if(name == "true" || name == "false")
     {
-      auto node = std::make_shared<Node>();
-      node->type = Node::Type::Literal;
+      auto node = makeNode(Node::Type::Literal);
       node->literal = name == "true";
       return node;
     }
 
     if(name == "step")
-    {
-      auto node = std::make_shared<Node>();
-      node->type = Node::Type::Step;
-      return node;
-    }
+      return makeNode(Node::Type::Step);
 
     skipSpaces();
 
@@ -237,16 +228,14 @@ private:
       return nullptr;
     }
 
-    auto node = std::make_shared<Node>();
-    node->type = Node::Type::Field;
+    auto node = makeNode(Node::Type::Field);
     node->field = *field;
     return node;
   }
 
   NodePtr parseCall(const std::string& name)
   {
-    auto node = std::make_shared<Node>();
-    node->type = Node::Type::Call;
+    auto node = makeNode(Node::Type::Call);
     node->name = name;
 
     skipSpaces();
@@ -282,11 +271,20 @@ private:
     if(!left || !right)
       return nullptr;
 
-    auto node = std::make_shared<Node>();
-    node->type = Node::Type::Binary;
+    auto node = makeNode(Node::Type::Binary);
     node->op = op;
     node->args.push_back(std::move(left));
     node->args.push_back(std::move(right));
+    return node;
+  }
+
+  /// Создать узел заданного вида.
+  /// @param type Вид узла.
+  /// @return Новый узел для заполнения.
+  static std::shared_ptr<Node> makeNode(const Node::Type type)
+  {
+    auto node = std::make_shared<Node>();
+    node->type = type;
     return node;
   }
 

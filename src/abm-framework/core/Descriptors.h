@@ -4,13 +4,13 @@
 #include <memory>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <entt/entt.hpp>
 
 #include "core/Phase.h"
 #include "core/System.h"
+#include "core/Value.h"
 #include "core/entity.h"
 
 namespace abm::core
@@ -40,9 +40,6 @@ struct ModelDescriptor
   std::vector<SystemDescriptor> systems;         ///< Системы модели.
   std::vector<entt::id_type> bufferedComponents; ///< Компоненты модели, которым нужен двойной буфер.
 }; // struct ModelDescriptor
-
-/// Значение выражения, поля или метрики.
-using Value = std::variant<bool, std::int64_t, double>;
 
 /// Агрегация как состояние: кормится значениями поля по одному, отдаёт метрику.
 class Aggregation

@@ -10,6 +10,7 @@
 #include <entt/entt.hpp>
 
 #include "core/Reflection.h"
+#include "core/Value.h"
 #include "expr/ExpressionParser.h"
 
 namespace abm::plan
@@ -127,57 +128,37 @@ std::optional<abm::core::FieldReference> Planner::resolveFieldReference(
 bool Planner::convertToField(const abm::core::Value& source, const std::string_view label,
                              const entt::meta_type& fieldType, abm::core::Value& out)
 {
+  const double real = abm::core::toReal(source);
+
   if(fieldType.info() == entt::type_id<bool>())
   {
-    if(const auto* value = std::get_if<bool>(&source))
+    if(real != 0.0 && real != 1.0)
     {
-      out = *value;
-      return true;
+      addError(label, "значение несовместимо с логическим полем");
+      return false;
     }
 
-    if(const auto* integer = std::get_if<std::int64_t>(&source); integer != nullptr && (*integer == 0 || *integer == 1))
-    {
-      out = *integer == 1;
-      return true;
-    }
-
-    if(const auto* real = std::get_if<double>(&source); real != nullptr && (*real == 0.0 || *real == 1.0))
-    {
-      out = *real == 1.0;
-      return true;
-    }
-
-    addError(label, "значение несовместимо с логическим полем");
-    return false;
+    out = real == 1.0;
+    return true;
   }
 
   if(fieldType.is_integral())
   {
-    std::int64_t value{};
-
-    if(const auto* integer = std::get_if<std::int64_t>(&source))
+    if(abm::core::isReal(source))
     {
-      value = *integer;
-    }
-    else if(const auto* real = std::get_if<double>(&source))
-    {
-      if(!std::isfinite(*real) ||
-         *real < static_cast<double>(std::numeric_limits<std::int64_t>::min()) ||
-         *real >= static_cast<double>(std::numeric_limits<std::int64_t>::max()))
+      if(!std::isfinite(real) ||
+         real < static_cast<double>(std::numeric_limits<std::int64_t>::min()) ||
+         real >= static_cast<double>(std::numeric_limits<std::int64_t>::max()))
       {
         addError(label, "значение вне диапазона целого поля");
         return false;
       }
 
-      if(*real != std::trunc(*real))
+      if(abm::core::hasFraction(source))
         addWarning(label, "дробная часть отброшена");
+    }
 
-      value = static_cast<std::int64_t>(*real);
-    }
-    else
-    {
-      value = std::get<bool>(source) ? 1 : 0;
-    }
+    const std::int64_t value = abm::core::toInteger(source);
 
     if(!fitsIntegral(value, fieldType))
     {
@@ -191,13 +172,7 @@ bool Planner::convertToField(const abm::core::Value& source, const std::string_v
 
   if(fieldType.is_arithmetic())
   {
-    if(const auto* real = std::get_if<double>(&source))
-      out = *real;
-    else if(const auto* integer = std::get_if<std::int64_t>(&source))
-      out = static_cast<double>(*integer);
-    else
-      out = std::get<bool>(source) ? 1.0 : 0.0;
-
+    out = real;
     return true;
   }
 
