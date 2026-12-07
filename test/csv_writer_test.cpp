@@ -82,3 +82,55 @@ TEST(CsvWriter, CreatesParentDirectories)
 
   std::filesystem::remove_all(directory);
 }
+
+// строка другой длины, чем заголовок, отвергается и файл не создаётся.
+TEST(CsvWriter, RejectsRowOfDifferentWidth)
+{
+  const std::filesystem::path path = tempPath("abm_csv_writer_width.csv");
+  std::filesystem::remove(path);
+
+  abm::io::CsvWriter writer;
+  const std::optional<abm::common::Message> error = writer.write(path.string(), {"step", "value"}, {{"0"}});
+
+  ASSERT_TRUE(error.has_value());
+  EXPECT_EQ(abm::common::LogLevel::Error, error->level);
+  EXPECT_FALSE(std::filesystem::exists(path));
+
+  std::filesystem::remove(path);
+}
+
+// перевод строки внутри поля экранируется кавычками.
+TEST(CsvWriter, EscapesLineBreak)
+{
+  const std::filesystem::path path = tempPath("abm_csv_writer_break.csv");
+  std::filesystem::remove(path);
+
+  abm::io::CsvWriter writer;
+  const std::optional<abm::common::Message> error = writer.write(path.string(), {"a"}, {{"x\ny"}});
+
+  ASSERT_FALSE(error.has_value()) << error->text;
+  EXPECT_EQ("a\n\"x\ny\"\n", readFile(path));
+
+  std::filesystem::remove(path);
+}
+
+// недоступный каталог вывода сообщается ошибкой, а не исключением.
+TEST(CsvWriter, ReportsUnwritableDirectory)
+{
+  const std::filesystem::path blocker = tempPath("abm_csv_writer_blocker");
+  std::filesystem::remove_all(blocker);
+
+  {
+    std::ofstream file{blocker};
+    file << "occupied";
+  }
+
+  abm::io::CsvWriter writer;
+  const std::optional<abm::common::Message> error =
+    writer.write((blocker / "out.csv").string(), {"step"}, {{"0"}});
+
+  ASSERT_TRUE(error.has_value());
+  EXPECT_EQ(abm::common::LogLevel::Error, error->level);
+
+  std::filesystem::remove_all(blocker);
+}

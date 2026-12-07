@@ -62,3 +62,26 @@ TEST(Random, ReseedingRestartsSequence)
 
   EXPECT_EQ(first, second);
 }
+
+// bernoulli: нулевая вероятность не даёт успехов, единичная — даёт всегда.
+TEST(Random, BernoulliRespectsProbabilityBounds)
+{
+  abm::common::Random never{7};
+  abm::common::Random always{7};
+
+  for(int index = 0; index < 100; ++index)
+  {
+    EXPECT_FALSE(never.bernoulli(0.0));
+    EXPECT_TRUE(always.bernoulli(1.0));
+  }
+}
+
+// bernoulli детерминирован при одинаковом сиде.
+TEST(Random, BernoulliIsDeterministic)
+{
+  abm::common::Random first{11};
+  abm::common::Random second{11};
+
+  for(int index = 0; index < 100; ++index)
+    EXPECT_EQ(first.bernoulli(0.5), second.bernoulli(0.5));
+}

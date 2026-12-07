@@ -49,6 +49,35 @@ TEST(Expr, EvaluatesArithmeticWithPrecedence)
   EXPECT_EQ(std::int64_t{7}, std::get<std::int64_t>(parsed.expression->evaluate(FakeContext{})));
 }
 
+// скобки, унарный минус, деление на ноль, экспонента и логические литералы.
+TEST(Expr, EvaluatesParenthesesUnaryAndLiterals)
+{
+  struct Case
+  {
+    const char* text;
+    abm::core::Value expected;
+  }; // struct Case
+
+  const Case cases[] = {
+    {"(1 + 2) * 3", std::int64_t{9}},
+    {"-(1 + 2)", std::int64_t{-3}},
+    {"-2 * 3", std::int64_t{-6}},
+    {"1 / 0", 0.0},
+    {"1e3", 1000.0},
+    {"2.5 - 1", 1.5},
+    {"true", true},
+    {"false", false},
+  };
+
+  for(const Case& item : cases)
+  {
+    const abm::expr::ParseResult parsed = parseWithoutFields(item.text);
+
+    ASSERT_TRUE(parsed.expression) << item.text;
+    EXPECT_EQ(item.expected, parsed.expression->evaluate(FakeContext{})) << item.text;
+  }
+}
+
 // выражение читает поле и step из контекста.
 TEST(Expr, ReadsFieldAndStep)
 {
@@ -79,13 +108,16 @@ TEST(Expr, ReadsFieldAndStep)
   EXPECT_EQ(std::int64_t{8}, std::get<std::int64_t>(stepParsed.expression->evaluate(stepContext)));
 }
 
-// синтаксическая ошибка возвращается текстом.
-TEST(Expr, ReportsSyntaxError)
+// синтаксические ошибки сообщаются текстом, а не пустым результатом.
+TEST(Expr, ReportsSyntaxErrors)
 {
-  const abm::expr::ParseResult parsed = parseWithoutFields("1 +");
+  for(const char* text : {"1 +", "(1", "1 + * 2", "", "nope", "1 2"})
+  {
+    const abm::expr::ParseResult parsed = parseWithoutFields(text);
 
-  EXPECT_FALSE(parsed.expression);
-  EXPECT_FALSE(parsed.error.empty());
+    EXPECT_FALSE(parsed.expression) << text;
+    EXPECT_FALSE(parsed.error.empty()) << text;
+  }
 }
 
 // вызовы распознаются, но на этом этапе не вычисляются.

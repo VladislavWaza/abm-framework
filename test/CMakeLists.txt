@@ -52,6 +52,10 @@ add_executable(metric_table_test metric_table_test.cpp)
 
 target_link_libraries(metric_table_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(log_test log_test.cpp)
+
+target_link_libraries(log_test PRIVATE abm-framework GTest::gtest_main)
+
 add_executable(expr_test expr_test.cpp)
 
 target_link_libraries(expr_test PRIVATE abm-framework GTest::gtest_main)
@@ -70,4 +74,5 @@ gtest_discover_tests(sim_runtime_test)
 gtest_discover_tests(metrics_test)
 gtest_discover_tests(csv_writer_test)
 gtest_discover_tests(metric_table_test)
+gtest_discover_tests(log_test)
 gtest_discover_tests(expr_test)

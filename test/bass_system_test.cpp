@@ -122,3 +122,19 @@ TEST(BassSystem, ProducesSameSeriesForSameSeed)
 
   EXPECT_EQ(runSteps(first, 10), runSteps(second, 10));
 }
+
+// уже принявшие агенты не меняются при повторном шаге.
+TEST(BassSystem, KeepsAdoptedAgents)
+{
+  abm::core::registry world;
+
+  for(int index = 0; index < 10; ++index)
+    addAgent(world, true, 1.0, 1.0);
+
+  abm::common::seedRandom(world, 42);
+
+  abm::systems::BassSystem system;
+  system.run(world);
+
+  EXPECT_EQ(10u, adoptedCount(world));
+}

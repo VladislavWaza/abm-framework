@@ -648,4 +648,53 @@ TEST_F(PlanTest, RejectsUnsupportedOutputFormat)
   EXPECT_TRUE(hasError(result, "output.format"));
 }
 
+// dynamic-скаляр остаётся dynamic и приводится к типу поля на этапе плана.
+TEST_F(PlanTest, KeepsDynamicScalarAsDynamic)
+{
+  std::map<std::string, abm::config::Value> spec;
+  spec["value"] = abm::config::Value{0.25};
+  spec["mode"] = abm::config::Value{std::string{"dynamic"}};
+
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = abm::config::Value{std::move(spec)};
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_EQ(abm::plan::BindingMode::Dynamic, binding->mode);
+  EXPECT_DOUBLE_EQ(0.25, std::get<double>(bindingValue(*binding)));
+}
+
+// спецификация параметра принимает только value и mode, а value обязателен.
+TEST_F(PlanTest, RejectsBadParamSpecification)
+{
+  std::map<std::string, abm::config::Value> extra;
+  extra["value"] = abm::config::Value{0.03};
+  extra["mode"] = abm::config::Value{std::string{"static"}};
+  extra["extra"] = abm::config::Value{std::int64_t{1}};
+
+  abm::config::SimulationConfig withExtra = configFor("bass");
+  withExtra.model.params["p"] = abm::config::Value{std::move(extra)};
+
+  const abm::plan::PlanResult extraResult = build(withExtra);
+
+  EXPECT_FALSE(extraResult.plan.has_value());
+  EXPECT_TRUE(hasError(extraResult, "параметр \"p\".extra"));
+
+  std::map<std::string, abm::config::Value> onlyMode;
+  onlyMode["mode"] = abm::config::Value{std::string{"dynamic"}};
+
+  abm::config::SimulationConfig withoutValue = configFor("bass");
+  withoutValue.model.params["p"] = abm::config::Value{std::move(onlyMode)};
+
+  const abm::plan::PlanResult missingResult = build(withoutValue);
+
+  EXPECT_FALSE(missingResult.plan.has_value());
+  EXPECT_TRUE(hasError(missingResult, "параметр \"p\""));
+}
+
 } // namespace
