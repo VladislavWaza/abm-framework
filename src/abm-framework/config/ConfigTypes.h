@@ -32,6 +32,9 @@ public:
   using Storage = std::variant<std::monostate, bool, std::int64_t, double, std::string,
                                std::vector<Value>, std::map<std::string, Value>>;
 
+  static_assert(static_cast<std::size_t>(Type::Map) + 1u == std::variant_size_v<Storage>,
+                "порядок Type должен совпадать с порядком Storage");
+
   Value();
   Value(bool value);
   Value(std::int64_t value);
@@ -50,14 +53,6 @@ public:
   const std::string& asText() const;
   const std::vector<Value>& asList() const;
   const std::map<std::string, Value>& asMap() const;
-
-  // Приведение значения к другому виду; пусто, если привести нельзя.
-  std::optional<bool> toBoolean() const;
-  std::optional<std::int64_t> toInteger() const;
-  std::optional<double> toReal() const;
-
-  /// Есть ли у вещественного значения ненулевая дробная часть.
-  bool isFractional() const;
 
 private:
   Storage m_storage; ///< Что за значение.
