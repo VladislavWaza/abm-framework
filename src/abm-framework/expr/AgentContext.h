@@ -14,14 +14,14 @@ namespace abm::expr
 {
 
 /// Контекст выражения, читающий поля из реестра для конкретного агента.
-class RuntimeContext final : public EvalContext
+class AgentContext final : public EvalContext
 {
 public:
   /// Создать контекст для агента.
   /// @param registry Реестр мира.
   /// @param agent Агент, от имени которого вычисляется выражение.
   /// @param random Поток случайных чисел выражения.
-  RuntimeContext(core::registry& registry, core::entity agent, common::Random& random);
+  AgentContext(core::registry& registry, core::entity agent, common::Random& random);
 
   /// Прочитать поле агента.
   /// @param field Поле компонента.
@@ -49,6 +49,6 @@ private:
   core::registry& m_registry; ///< Реестр мира.
   core::entity m_agent;       ///< Агент, чьи поля читаются.
   common::Random& m_random;   ///< Поток случайных чисел выражения.
-}; // class RuntimeContext
+}; // class AgentContext
 
 } // namespace abm::expr

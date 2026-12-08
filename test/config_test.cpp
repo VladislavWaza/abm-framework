@@ -163,7 +163,7 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_TRUE(hasMessage(missing, "model.type"));
 }
 
-// обязательные ключи блоков: group.count, metric.name, metric.param.
+// обязательные ключи блоков: group.count, metric.name, metric.expr.
 TEST(Config, RequiresMandatoryKeys)
 {
   const abm::config::LoadResult group = loadText(R"(
@@ -177,27 +177,27 @@ output: {format: csv, path: out/bass.csv}
 
   EXPECT_TRUE(hasMessage(group, "agents.groups[0].count"));
 
-  const abm::config::LoadResult metricName = loadText(R"(
+  const abm::config::LoadResult metricName = loadText(R"YAML(
 model: {type: bass}
 agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 metrics:
-  - {type: count, param: adopted}
-)");
+  - {expr: "count(adopted)"}
+)YAML");
 
   EXPECT_TRUE(hasMessage(metricName, "metrics[0].name"));
 
-  const abm::config::LoadResult metricParam = loadText(R"(
+  const abm::config::LoadResult metricExpression = loadText(R"(
 model: {type: bass}
 agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 metrics:
-  - {name: adopted, type: count}
+  - {name: adopted}
 )");
 
-  EXPECT_TRUE(hasMessage(metricParam, "metrics[0].param"));
+  EXPECT_TRUE(hasMessage(metricExpression, "metrics[0].expr"));
 }
 
 // groups должен быть списком.
@@ -389,15 +389,15 @@ output: {path: out/bass.csv}
 // имена метрик должны различаться: иначе колонки не различить.
 TEST(Config, RejectsDuplicateMetricNames)
 {
-  const abm::config::LoadResult result = loadText(R"(
+  const abm::config::LoadResult result = loadText(R"YAML(
 model: {type: bass}
 agents: {count: 1}
 time: {steps: 1}
 output: {format: csv, path: out/bass.csv}
 metrics:
-  - {name: adopted, type: count, param: adopted}
-  - {name: adopted, type: mean, param: adopted}
-)");
+  - {name: adopted, expr: "count(adopted)"}
+  - {name: adopted, expr: "mean(adopted)"}
+)YAML");
 
   EXPECT_FALSE(result.config.has_value());
   EXPECT_TRUE(hasMessage(result, "metrics[1].name"));
@@ -485,9 +485,7 @@ TEST(Config, LoadsFullFixture)
   EXPECT_EQ("out/bass.csv", result.config->output.path);
   ASSERT_EQ(2u, result.config->metrics.size());
   EXPECT_EQ("adopted", result.config->metrics[0].name);
-  EXPECT_EQ("count", result.config->metrics[0].type);
-  EXPECT_EQ("adopted", result.config->metrics[0].param);
+  EXPECT_EQ("count(adopted)", result.config->metrics[0].expression);
   EXPECT_EQ("fraction", result.config->metrics[1].name);
-  EXPECT_EQ("mean", result.config->metrics[1].type);
-  EXPECT_EQ("adopted", result.config->metrics[1].param);
+  EXPECT_EQ("mean(adopted)", result.config->metrics[1].expression);
 }

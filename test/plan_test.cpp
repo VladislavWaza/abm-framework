@@ -66,14 +66,12 @@ abm::config::SimulationConfig configFor(const std::string& modelType)
   return config;
 }
 
-/// Добавить метрику по полю компонента.
-void addMetric(abm::config::SimulationConfig& config, const std::string& column, const std::string& aggregation,
-               const std::string& field)
+/// Добавить метрику с выражением.
+void addMetric(abm::config::SimulationConfig& config, const std::string& column, const std::string& expression)
 {
   abm::config::Metric metric;
   metric.name = column;
-  metric.type = aggregation;
-  metric.param = field;
+  metric.expression = expression;
 
   config.metrics.push_back(std::move(metric));
 }
@@ -169,16 +167,17 @@ bool hasWarning(const abm::plan::PlanResult& result, const std::string& label)
   return false;
 }
 
-/// Спецификация параметра с необязательным начальным значением.
-abm::config::Value paramSpec(std::string expression, std::string mode,
-                             std::optional<abm::config::Value> initial = std::nullopt)
+/// Спецификация параметра: начальное значение и/или правило обновления.
+abm::config::Value param(std::optional<abm::config::Value> initial = std::nullopt,
+                         std::optional<abm::config::Value> update = std::nullopt)
 {
   std::map<std::string, abm::config::Value> spec;
-  spec["value"] = abm::config::Value{std::move(expression)};
-  spec["mode"] = abm::config::Value{std::move(mode)};
 
   if(initial)
     spec["initial"] = std::move(*initial);
+
+  if(update)
+    spec["update"] = std::move(*update);
 
   return abm::config::Value{std::move(spec)};
 }
@@ -228,10 +227,10 @@ abm::core::Value expressionValue(const std::shared_ptr<const abm::expr::Expressi
   return expression->evaluate(context);
 }
 
-/// Вычислить значение static-биндинга в тестовом контексте.
+/// Вычислить начальное значение биндинга в тестовом контексте.
 abm::core::Value bindingValue(const abm::plan::Binding& binding)
 {
-  return expressionValue(binding.expression);
+  return expressionValue(binding.initial);
 }
 
 /// Функция-заглушка: возвращает первый аргумент.
@@ -453,8 +452,8 @@ TEST_F(PlanTest, RejectsAmbiguousParamField)
   EXPECT_TRUE(hasError(result, "параметр \"writable\""));
 }
 
-// static-выражение не может зависеть от рантайма: step или поля.
-TEST_F(PlanTest, RejectsStaticExpressionDependingOnRuntime)
+// начальное значение не может зависеть от рантайма: step или поля.
+TEST_F(PlanTest, RejectsInitialDependingOnRuntime)
 {
   abm::config::SimulationConfig withStep = configFor("bass");
   withStep.model.params["p"] = std::string{"0.03 + step"};
@@ -473,11 +472,11 @@ TEST_F(PlanTest, RejectsStaticExpressionDependingOnRuntime)
   EXPECT_TRUE(hasError(fieldResult, "параметр \"q\""));
 }
 
-// dynamic-выражение с step принимается.
-TEST_F(PlanTest, AcceptsDynamicExpression)
+// правило обновления может использовать step.
+TEST_F(PlanTest, AcceptsUpdateExpression)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = paramSpec("0.03 + 0.01*step", "dynamic");
+  config.model.params["p"] = param(std::nullopt, abm::config::Value{std::string{"0.03 + 0.01*step"}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -486,27 +485,38 @@ TEST_F(PlanTest, AcceptsDynamicExpression)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
   ASSERT_NE(nullptr, binding);
-  EXPECT_EQ(abm::plan::BindingMode::Dynamic, binding->mode);
-  EXPECT_TRUE(binding->expression->usesStep());
+  ASSERT_NE(nullptr, binding->update);
+  EXPECT_TRUE(binding->update->usesStep());
 }
 
-// неизвестный режим — ошибка.
-TEST_F(PlanTest, RejectsUnknownParamMode)
+// спецификация параметра принимает только initial и update, и хотя бы одно из них.
+TEST_F(PlanTest, RejectsBadParamSpecification)
 {
-  abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = paramSpec("0.03", "fast");
+  abm::config::SimulationConfig unknown = configFor("bass");
 
-  const abm::plan::PlanResult result = build(config);
+  std::map<std::string, abm::config::Value> withValue;
+  withValue["value"] = abm::config::Value{0.03};
+  unknown.model.params["p"] = abm::config::Value{std::move(withValue)};
 
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "параметр \"p\".mode"));
+  const abm::plan::PlanResult unknownResult = build(unknown);
+
+  EXPECT_FALSE(unknownResult.plan.has_value());
+  EXPECT_TRUE(hasError(unknownResult, "параметр \"p\".value"));
+
+  abm::config::SimulationConfig empty = configFor("bass");
+  empty.model.params["p"] = abm::config::Value{std::map<std::string, abm::config::Value>{}};
+
+  const abm::plan::PlanResult emptyResult = build(empty);
+
+  EXPECT_FALSE(emptyResult.plan.has_value());
+  EXPECT_TRUE(hasError(emptyResult, "параметр \"p\""));
 }
 
-// агрегация по полю статического значения принимается в dynamic-выражении.
+// агрегация по полю принимается в правиле обновления.
 TEST_F(PlanTest, AcceptsAggregateCall)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = paramSpec("mean(adopted)", "dynamic");
+  config.model.params["p"] = param(std::nullopt, abm::config::Value{std::string{"mean(adopted)"}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -515,14 +525,15 @@ TEST_F(PlanTest, AcceptsAggregateCall)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
   ASSERT_NE(nullptr, binding);
-  EXPECT_TRUE(binding->expression->usesCalls());
+  ASSERT_NE(nullptr, binding->update);
+  EXPECT_TRUE(binding->update->usesAggregates());
 }
 
 // ошибки вызова: неизвестное имя, неверное число аргументов, агрегат без поля.
 TEST_F(PlanTest, RejectsBadCalls)
 {
   abm::config::SimulationConfig unknown = configFor("bass");
-  unknown.model.params["p"] = paramSpec("nonsense(adopted)", "dynamic");
+  unknown.model.params["p"] = param(std::nullopt, abm::config::Value{std::string{"nonsense(adopted)"}});
 
   const abm::plan::PlanResult unknownResult = build(unknown);
 
@@ -530,7 +541,7 @@ TEST_F(PlanTest, RejectsBadCalls)
   EXPECT_TRUE(hasError(unknownResult, "параметр \"p\""));
 
   abm::config::SimulationConfig arity = configFor("bass");
-  arity.model.params["p"] = paramSpec("normal(1)", "dynamic");
+  arity.model.params["p"] = param(std::nullopt, abm::config::Value{std::string{"normal(1)"}});
 
   const abm::plan::PlanResult arityResult = build(arity);
 
@@ -538,7 +549,7 @@ TEST_F(PlanTest, RejectsBadCalls)
   EXPECT_TRUE(hasError(arityResult, "параметр \"p\""));
 
   abm::config::SimulationConfig aggregate = configFor("bass");
-  aggregate.model.params["p"] = paramSpec("mean(1)", "dynamic");
+  aggregate.model.params["p"] = param(std::nullopt, abm::config::Value{std::string{"mean(1)"}});
 
   const abm::plan::PlanResult aggregateResult = build(aggregate);
 
@@ -550,7 +561,8 @@ TEST_F(PlanTest, RejectsBadCalls)
 TEST_F(PlanTest, RejectsExpressionOnWriteOnlyField)
 {
   abm::config::SimulationConfig config = configFor("probe");
-  config.model.params["writable"] = paramSpec("hidden + 1.0", "dynamic");
+  config.model.params["writable"] =
+    param(std::nullopt, abm::config::Value{std::string{"hidden + 1.0"}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -634,17 +646,17 @@ TEST_F(PlanTest, RejectsIntegerOutsideNarrowRange)
   EXPECT_TRUE(hasError(belowResult, "параметр \"narrow\""));
 }
 
-// метрики резолвятся в поля с правом чтения.
+// метрики компилируются в выражения над агрегатами.
 TEST_F(PlanTest, ResolvesMetricsToBindings)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.agents.count = 1000;
-  addMetric(config, "adopted", "count", "adopted");
-  addMetric(config, "fraction", "mean", "adopted");
+  addMetric(config, "adopted", "count(adopted)");
+  addMetric(config, "fraction", "mean(adopted)");
 
   const abm::plan::PlanResult result = build(config);
 
-  ASSERT_FALSE(result.hasErrors());
+  ASSERT_FALSE(result.hasErrors()) << (result.messages.empty() ? std::string{} : result.messages.front().text);
   ASSERT_TRUE(result.plan.has_value());
   ASSERT_EQ(2u, result.plan->metrics.size());
 
@@ -653,38 +665,37 @@ TEST_F(PlanTest, ResolvesMetricsToBindings)
   ASSERT_NE(nullptr, adopted);
   ASSERT_NE(nullptr, fraction);
 
-  EXPECT_EQ("count", adopted->aggregation);
-  EXPECT_EQ(entt::type_hash<abm::components::State>::value(), adopted->component);
-  EXPECT_EQ(entt::hashed_string::value("adopted"), adopted->field);
-  EXPECT_EQ("mean", fraction->aggregation);
+  EXPECT_TRUE(adopted->expression->usesAggregates());
+  EXPECT_TRUE(fraction->expression->usesAggregates());
+  EXPECT_FALSE(adopted->expression->usesFields());
 }
 
-// ошибки метрики: неизвестная агрегация, неизвестное поле, поле без чтения.
+// ошибки метрики: неизвестный агрегат, поле агента, распределение.
 TEST_F(PlanTest, RejectsMetricErrors)
 {
-  abm::config::SimulationConfig unknownAggregation = configFor("bass");
-  addMetric(unknownAggregation, "quantile_threshold", "quantile", "adopted");
+  abm::config::SimulationConfig unknownAggregate = configFor("bass");
+  addMetric(unknownAggregate, "quantile_threshold", "quantile(adopted)");
 
-  const abm::plan::PlanResult aggregationResult = build(unknownAggregation);
+  const abm::plan::PlanResult aggregateResult = build(unknownAggregate);
 
-  EXPECT_FALSE(aggregationResult.plan.has_value());
-  EXPECT_TRUE(hasError(aggregationResult, "метрика \"quantile_threshold\""));
+  EXPECT_FALSE(aggregateResult.plan.has_value());
+  EXPECT_TRUE(hasError(aggregateResult, "метрика \"quantile_threshold\""));
 
-  abm::config::SimulationConfig unknownField = configFor("bass");
-  addMetric(unknownField, "bogus", "count", "nope");
+  abm::config::SimulationConfig field = configFor("bass");
+  addMetric(field, "bogus", "adopted");
 
-  const abm::plan::PlanResult fieldResult = build(unknownField);
+  const abm::plan::PlanResult fieldResult = build(field);
 
   EXPECT_FALSE(fieldResult.plan.has_value());
   EXPECT_TRUE(hasError(fieldResult, "метрика \"bogus\""));
 
-  abm::config::SimulationConfig writeOnly = configFor("probe");
-  addMetric(writeOnly, "hidden", "sum", "hidden");
+  abm::config::SimulationConfig distribution = configFor("bass");
+  addMetric(distribution, "random_share", "normal(0.5, 0.1)");
 
-  const abm::plan::PlanResult hiddenResult = build(writeOnly);
+  const abm::plan::PlanResult distributionResult = build(distribution);
 
-  EXPECT_FALSE(hiddenResult.plan.has_value());
-  EXPECT_TRUE(hasError(hiddenResult, "метрика \"hidden\""));
+  EXPECT_FALSE(distributionResult.plan.has_value());
+  EXPECT_TRUE(hasError(distributionResult, "метрика \"random_share\""));
 }
 
 // число агентов и шагов должно быть не меньше единицы.
@@ -779,15 +790,11 @@ TEST_F(PlanTest, RejectsUnsupportedOutputFormat)
   EXPECT_TRUE(hasError(result, "output.format"));
 }
 
-// dynamic-скаляр остаётся dynamic и приводится к типу поля на этапе плана.
-TEST_F(PlanTest, KeepsDynamicScalarAsDynamic)
+// скаляр задаёт только начальное значение и приводится к типу поля.
+TEST_F(PlanTest, KeepsScalarAsInitial)
 {
-  std::map<std::string, abm::config::Value> spec;
-  spec["value"] = abm::config::Value{0.25};
-  spec["mode"] = abm::config::Value{std::string{"dynamic"}};
-
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = abm::config::Value{std::move(spec)};
+  config.model.params["p"] = 0.25;
 
   const abm::plan::PlanResult result = build(config);
 
@@ -796,45 +803,19 @@ TEST_F(PlanTest, KeepsDynamicScalarAsDynamic)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
   ASSERT_NE(nullptr, binding);
-  EXPECT_EQ(abm::plan::BindingMode::Dynamic, binding->mode);
+  EXPECT_EQ(nullptr, binding->update);
+  ASSERT_NE(nullptr, binding->initial);
   EXPECT_DOUBLE_EQ(0.25, std::get<double>(bindingValue(*binding)));
-}
-
-// спецификация параметра принимает только value и mode, а value обязателен.
-TEST_F(PlanTest, RejectsBadParamSpecification)
-{
-  std::map<std::string, abm::config::Value> extra;
-  extra["value"] = abm::config::Value{0.03};
-  extra["mode"] = abm::config::Value{std::string{"static"}};
-  extra["extra"] = abm::config::Value{std::int64_t{1}};
-
-  abm::config::SimulationConfig withExtra = configFor("bass");
-  withExtra.model.params["p"] = abm::config::Value{std::move(extra)};
-
-  const abm::plan::PlanResult extraResult = build(withExtra);
-
-  EXPECT_FALSE(extraResult.plan.has_value());
-  EXPECT_TRUE(hasError(extraResult, "параметр \"p\".extra"));
-
-  std::map<std::string, abm::config::Value> onlyMode;
-  onlyMode["mode"] = abm::config::Value{std::string{"dynamic"}};
-
-  abm::config::SimulationConfig withoutValue = configFor("bass");
-  withoutValue.model.params["p"] = abm::config::Value{std::move(onlyMode)};
-
-  const abm::plan::PlanResult missingResult = build(withoutValue);
-
-  EXPECT_FALSE(missingResult.plan.has_value());
-  EXPECT_TRUE(hasError(missingResult, "параметр \"p\""));
 }
 
 } // namespace
 
-// initial допустим у dynamic и компилируется как статическое значение.
-TEST_F(PlanTest, AcceptsInitialForDynamic)
+// initial и update задаются вместе: значение при сборке и правило на шаге.
+TEST_F(PlanTest, AcceptsInitialAndUpdate)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["q"] = paramSpec("q + 0.1", "dynamic", abm::config::Value{0.5});
+  config.model.params["q"] =
+    param(abm::config::Value{0.5}, abm::config::Value{std::string{"q + 0.1"}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -843,8 +824,8 @@ TEST_F(PlanTest, AcceptsInitialForDynamic)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "q");
   ASSERT_NE(nullptr, binding);
-  EXPECT_EQ(abm::plan::BindingMode::Dynamic, binding->mode);
   ASSERT_NE(nullptr, binding->initial);
+  ASSERT_NE(nullptr, binding->update);
   EXPECT_DOUBLE_EQ(0.5, std::get<double>(expressionValue(binding->initial)));
 }
 
@@ -852,8 +833,8 @@ TEST_F(PlanTest, AcceptsInitialForDynamic)
 TEST_F(PlanTest, AcceptsDistributionAsInitial)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["q"] =
-    paramSpec("q + 0.1", "dynamic", abm::config::Value{std::string{"normal(0.5, 0.0)"}});
+  config.model.params["q"] = param(abm::config::Value{std::string{"normal(0.5, 0.0)"}},
+                                   abm::config::Value{std::string{"q + 0.1"}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -863,41 +844,42 @@ TEST_F(PlanTest, AcceptsDistributionAsInitial)
   const abm::plan::Binding* binding = bindingFor(*result.plan, "q");
   ASSERT_NE(nullptr, binding);
   ASSERT_NE(nullptr, binding->initial);
-  EXPECT_TRUE(binding->initial->usesCalls());
+  EXPECT_TRUE(binding->initial->usesDistributions());
 }
 
-// ошибки initial: у static, с полем и со step.
+// ошибки initial: поле агента, step и агрегат.
 TEST_F(PlanTest, RejectsBadInitial)
 {
-  abm::config::SimulationConfig staticConfig = configFor("bass");
-  staticConfig.model.params["p"] = paramSpec("0.03", "static", abm::config::Value{0.5});
-
-  const abm::plan::PlanResult staticResult = build(staticConfig);
-
-  EXPECT_FALSE(staticResult.plan.has_value());
-  EXPECT_TRUE(hasError(staticResult, "параметр \"p\".initial"));
-
   abm::config::SimulationConfig fieldConfig = configFor("bass");
-  fieldConfig.model.params["q"] =
-    paramSpec("q + 0.1", "dynamic", abm::config::Value{std::string{"p + 1"}});
+  fieldConfig.model.params["q"] = param(abm::config::Value{std::string{"p + 1"}},
+                                        abm::config::Value{std::string{"q + 0.1"}});
 
   const abm::plan::PlanResult fieldResult = build(fieldConfig);
 
   EXPECT_FALSE(fieldResult.plan.has_value());
-  EXPECT_TRUE(hasError(fieldResult, "параметр \"q\".initial"));
+  EXPECT_TRUE(hasError(fieldResult, "параметр \"q\""));
 
   abm::config::SimulationConfig stepConfig = configFor("bass");
-  stepConfig.model.params["q"] =
-    paramSpec("q + 0.1", "dynamic", abm::config::Value{std::string{"step"}});
+  stepConfig.model.params["q"] = param(abm::config::Value{std::string{"step"}},
+                                       abm::config::Value{std::string{"q + 0.1"}});
 
   const abm::plan::PlanResult stepResult = build(stepConfig);
 
   EXPECT_FALSE(stepResult.plan.has_value());
-  EXPECT_TRUE(hasError(stepResult, "параметр \"q\".initial"));
+  EXPECT_TRUE(hasError(stepResult, "параметр \"q\""));
+
+  abm::config::SimulationConfig aggregateConfig = configFor("bass");
+  aggregateConfig.model.params["q"] = param(abm::config::Value{std::string{"mean(adopted)"}},
+                                            abm::config::Value{std::string{"q + 0.1"}});
+
+  const abm::plan::PlanResult aggregateResult = build(aggregateConfig);
+
+  EXPECT_FALSE(aggregateResult.plan.has_value());
+  EXPECT_TRUE(hasError(aggregateResult, "параметр \"q\""));
 }
 
-// static-функция без распределений сворачивается в литерал.
-TEST_F(PlanTest, FoldsStaticCallsWithoutDistributions)
+// функция без распределений в initial сворачивается в литерал.
+TEST_F(PlanTest, FoldsInitialCallsWithoutDistributions)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.model.params["p"] = std::string{"abs(-0.3)"};
@@ -909,12 +891,16 @@ TEST_F(PlanTest, FoldsStaticCallsWithoutDistributions)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
   ASSERT_NE(nullptr, binding);
-  EXPECT_FALSE(binding->expression->usesCalls());
+  ASSERT_NE(nullptr, binding->initial);
+  EXPECT_FALSE(binding->initial->usesFields());
+  EXPECT_FALSE(binding->initial->usesStep());
+  EXPECT_FALSE(binding->initial->usesAggregates());
+  EXPECT_FALSE(binding->initial->usesDistributions());
   EXPECT_DOUBLE_EQ(0.3, std::get<double>(bindingValue(*binding)));
 }
 
-// static-распределение остаётся выражением и выполняется при сборке.
-TEST_F(PlanTest, KeepsStaticDistributionAsExpression)
+// распределение в initial остаётся выражением и выполняется при сборке.
+TEST_F(PlanTest, KeepsInitialDistributionAsExpression)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.model.params["p"] = std::string{"normal(0.5, 0.0)"};
@@ -926,14 +912,15 @@ TEST_F(PlanTest, KeepsStaticDistributionAsExpression)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
   ASSERT_NE(nullptr, binding);
-  EXPECT_TRUE(binding->expression->usesDistributions());
+  ASSERT_NE(nullptr, binding->initial);
+  EXPECT_TRUE(binding->initial->usesDistributions());
 }
 
-// агрегат в static отвергается отдельным сообщением.
-TEST_F(PlanTest, RejectsStaticAggregate)
+// агрегат в initial отвергается отдельным сообщением.
+TEST_F(PlanTest, RejectsAggregateInInitial)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = paramSpec("mean(adopted)", "static");
+  config.model.params["p"] = param(abm::config::Value{std::string{"mean(adopted)"}});
 
   const abm::plan::PlanResult result = build(config);
 
@@ -948,7 +935,7 @@ TEST_F(PlanTest, RejectsStaticAggregate)
       mentionsAggregate = true;
   }
 
-  EXPECT_TRUE(mentionsAggregate);
+  EXPECT_TRUE(mentionsAggregate) << (result.messages.empty() ? std::string{} : result.messages.front().text);
 }
 
 // имя, объявленное и функцией, и распределением, — ошибка плана.
@@ -962,7 +949,7 @@ TEST_F(PlanTest, RejectsAmbiguousCallName)
   registry.registerDistributionDescriptor("dup", abm::core::DistributionDescriptor{1, &constantSample});
 
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = paramSpec("dup(1)", "dynamic");
+  config.model.params["p"] = param(std::nullopt, abm::config::Value{std::string{"dup(1)"}});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, registry);
@@ -981,7 +968,8 @@ TEST_F(PlanTest, EvaluatesCallWithManyArguments)
   registry.registerFunctionDescriptor("sum12", abm::core::FunctionDescriptor{12, &sumArguments});
 
   abm::config::SimulationConfig config = configFor("bass");
-  config.model.params["p"] = paramSpec("sum12(1,2,3,4,5,6,7,8,9,10,11,12)", "dynamic");
+  config.model.params["p"] =
+    param(std::nullopt, abm::config::Value{std::string{"sum12(1,2,3,4,5,6,7,8,9,10,11,12)"}});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, registry);
@@ -991,5 +979,6 @@ TEST_F(PlanTest, EvaluatesCallWithManyArguments)
 
   const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
   ASSERT_NE(nullptr, binding);
-  EXPECT_EQ(std::int64_t{78}, std::get<std::int64_t>(expressionValue(binding->expression)));
+  ASSERT_NE(nullptr, binding->update);
+  EXPECT_DOUBLE_EQ(78.0, std::get<double>(expressionValue(binding->update)));
 }

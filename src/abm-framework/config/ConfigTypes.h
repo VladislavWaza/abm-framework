@@ -94,12 +94,10 @@ struct OutputConfig
 }; // struct OutputConfig
 
 /// Описание метрики.
-// TODO(ABM_16): заменить Metric на выражение.
 struct Metric
 {
-  std::string name;  ///< Имя метрики — заголовок колонки.
-  std::string type;  ///< Агрегация, которой считается метрика.
-  std::string param; ///< Имя поля компонента, по которому считается метрика.
+  std::string name;       ///< Имя метрики — заголовок колонки.
+  std::string expression; ///< Выражение, вычисляемое на каждом шаге.
 }; // struct Metric
 
 /// Разобранный конфиг прогона.

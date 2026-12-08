@@ -4,17 +4,17 @@
 
 #include <gtest/gtest.h>
 
+#include "expr/Expression.h"
 #include "io/MetricTable.h"
 #include "systems/MetricsCollector.h"
 
 namespace
 {
 
-/// Биндинг метрики с колонкой и агрегацией.
-abm::plan::MetricBinding metricBinding(const std::string& column, const std::string& aggregation)
+/// Биндинг метрики с колонкой; выражение для таблицы не вычисляется.
+abm::plan::MetricBinding metricBinding(const std::string& column)
 {
-  return abm::plan::MetricBinding{abm::core::FieldReference{}, column, aggregation,
-                                  abm::core::AggregationDescriptor{}};
+  return abm::plan::MetricBinding{column, abm::expr::Expression::literal(std::int64_t{0})};
 }
 
 } // namespace
@@ -34,8 +34,8 @@ TEST(MetricTable, FormatsMetricValues)
 TEST(MetricTable, BuildsHeaderFromPlan)
 {
   abm::plan::SimulationPlan plan;
-  plan.metrics.push_back(metricBinding("adopted", "count"));
-  plan.metrics.push_back(metricBinding("fraction", "mean"));
+  plan.metrics.push_back(metricBinding("adopted"));
+  plan.metrics.push_back(metricBinding("fraction"));
 
   EXPECT_EQ((std::vector<std::string>{"step", "adopted", "fraction"}), abm::io::metricHeader(plan));
 }
@@ -44,8 +44,8 @@ TEST(MetricTable, BuildsHeaderFromPlan)
 TEST(MetricTable, BuildsRowsIncludingEmptySteps)
 {
   abm::plan::SimulationPlan plan;
-  plan.metrics.push_back(metricBinding("adopted", "count"));
-  plan.metrics.push_back(metricBinding("fraction", "mean"));
+  plan.metrics.push_back(metricBinding("adopted"));
+  plan.metrics.push_back(metricBinding("fraction"));
 
   abm::systems::MetricsCollector collector;
   collector.record(0, "adopted", std::int64_t{3});

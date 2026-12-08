@@ -1,10 +1,13 @@
 #include "expr/ExpressionParser.h"
 
+#include <cassert>
 #include <charconv>
 #include <cctype>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "core/Value.h"
 #include "expr/ExpressionNode.h"
@@ -32,13 +35,29 @@ std::optional<core::Value> readLiteral(const std::string& token)
   return core::Value{value};
 }
 
+/// Вид узла по разрешённому вызову.
+/// @param payload Разрешённый вызов.
+/// @return Вид узла AST.
+Node::Type typeOfCall(const CallPayload& payload)
+{
+  if(std::holds_alternative<AggregateCall>(payload))
+    return Node::Type::Aggregate;
+
+  if(std::holds_alternative<core::DistributionDescriptor>(payload))
+    return Node::Type::Distribution;
+
+  assert(std::holds_alternative<core::FunctionDescriptor>(payload));
+  return Node::Type::Function;
+}
+
 /// Разобрать строку в AST.
 class Parser
 {
 public:
-  Parser(const std::string_view text, const FieldResolver& resolve)
+  Parser(const std::string_view text, const FieldResolver& resolveField, const CallResolver& resolveCall)
     : m_text{text}
-    , m_resolve{resolve}
+    , m_resolveField{resolveField}
+    , m_resolveCall{resolveCall}
   {
   }
 
@@ -220,7 +239,7 @@ private:
     if(match('('))
       return parseCall(name);
 
-    const std::optional<core::FieldReference> field = m_resolve(name);
+    const std::optional<core::FieldReference> field = m_resolveField(name);
 
     if(!field)
     {
@@ -235,8 +254,7 @@ private:
 
   NodePtr parseCall(const std::string& name)
   {
-    auto node = makeNode(Node::Type::Call);
-    node->name = name;
+    std::vector<NodePtr> args;
 
     skipSpaces();
 
@@ -249,7 +267,7 @@ private:
         if(!arg)
           return nullptr;
 
-        node->args.push_back(std::move(arg));
+        args.push_back(std::move(arg));
         skipSpaces();
 
         if(match(')'))
@@ -263,6 +281,20 @@ private:
       }
     }
 
+    const CallResolution resolution = m_resolveCall(name, args);
+
+    if(!resolution.payload)
+    {
+      fail(resolution.error.empty() ? "не удалось разрешить вызов \"" + name + "\"" : resolution.error);
+      return nullptr;
+    }
+
+    auto node = makeNode(typeOfCall(*resolution.payload));
+
+    if(node->type != Node::Type::Aggregate)
+      node->args = std::move(args);
+
+    node->call = *resolution.payload;
     return node;
   }
 
@@ -324,16 +356,18 @@ private:
   }
 
   std::string_view m_text;
-  const FieldResolver& m_resolve;
+  const FieldResolver& m_resolveField;
+  const CallResolver& m_resolveCall;
   std::size_t m_pos{};
   std::string m_error;
 }; // class Parser
 
 } // namespace
 
-ParseResult ExpressionParser::parse(const std::string_view text, const FieldResolver& resolve)
+ParseResult ExpressionParser::parse(const std::string_view text, const FieldResolver& resolveField,
+                                    const CallResolver& resolveCall)
 {
-  Parser parser{text, resolve};
+  Parser parser{text, resolveField, resolveCall};
   NodePtr root = parser.parse();
 
   if(!root)

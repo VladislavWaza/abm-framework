@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <vector>
 
 #include "core/Phase.h"
@@ -10,7 +9,7 @@
 namespace abm::systems
 {
 
-/// Система сбора метрик плана.
+/// Система метрик: вычисляет выражения метрик один раз за шаг.
 class MetricsSystem final : public abm::core::System
 {
 public:
@@ -18,7 +17,7 @@ public:
   static constexpr int PRIORITY = 0;                                    ///< Порядок внутри фазы.
 
   /// Создать систему под набор метрик плана.
-  /// @param metrics Метрики с уже разрешёнными фабриками агрегаций.
+  /// @param metrics Метрики с вычисляемыми выражениями.
   explicit MetricsSystem(std::vector<abm::plan::MetricBinding> metrics);
 
   /// Собрать метрики текущего шага.
@@ -26,13 +25,7 @@ public:
   void run(abm::core::registry& registry) override;
 
 private:
-  struct MetricSlot
-  {
-    abm::plan::MetricBinding binding;                    ///< Что считать и куда писать.
-    std::unique_ptr<abm::core::Aggregation> aggregation; ///< Накопитель метрики.
-  }; // struct MetricSlot
-
-  std::vector<MetricSlot> m_metrics; ///< Метрики плана.
+  std::vector<abm::plan::MetricBinding> m_metrics; ///< Метрики плана.
 }; // class MetricsSystem
 
 } // namespace abm::systems

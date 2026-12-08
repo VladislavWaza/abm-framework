@@ -40,12 +40,11 @@ abm::config::SimulationConfig bassConfig()
   return config;
 }
 
-/// Спецификация dynamic-параметра с необязательным начальным значением.
-abm::config::Value dynamicParam(std::string expression, std::optional<abm::config::Value> initial = std::nullopt)
+/// Спецификация параметра с правилом обновления и необязательным начальным значением.
+abm::config::Value updateParam(std::string expression, std::optional<abm::config::Value> initial = std::nullopt)
 {
   std::map<std::string, abm::config::Value> spec;
-  spec["value"] = abm::config::Value{std::move(expression)};
-  spec["mode"] = abm::config::Value{std::string{"dynamic"}};
+  spec["update"] = abm::config::Value{std::move(expression)};
 
   if(initial)
     spec["initial"] = std::move(*initial);
@@ -136,12 +135,12 @@ std::optional<RunOutcome> runWithBehaviourSeed(const std::int64_t behaviourSeed)
   abm::registerAll(descriptors);
 
   abm::config::SimulationConfig config = bassConfig();
-  config.model.params["p"] = dynamicParam("0.3 + 0.001 * step");
+  config.model.params["p"] = updateParam("0.3 + 0.001 * step");
   config.model.params["q"] = 0.0;
   config.agents.count = 200;
   config.time.steps = 5;
   config.random["behaviour"] = behaviourSeed;
-  config.metrics.push_back(abm::config::Metric{.name = "adopted", .type = "count", .param = "adopted"});
+  config.metrics.push_back(abm::config::Metric{.name = "adopted", .expression = "count(adopted)"});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);
@@ -232,7 +231,7 @@ TEST(SimulationRunner, UpdatesDynamicParameterEachStep)
   abm::registerAll(descriptors);
 
   abm::config::SimulationConfig config = bassConfig();
-  config.model.params["p"] = dynamicParam("p + 0.1");
+  config.model.params["p"] = updateParam("p + 0.1");
   config.model.params["q"] = 0.0;
   config.agents.count = 1;
   config.time.steps = 2;
@@ -261,8 +260,8 @@ TEST(SimulationRunner, UpdatesDynamicParametersFromSnapshot)
   abm::registerAll(descriptors);
 
   abm::config::SimulationConfig config = bassConfig();
-  config.model.params["p"] = dynamicParam("0.5");
-  config.model.params["q"] = dynamicParam("p + 1");
+  config.model.params["p"] = updateParam("0.5");
+  config.model.params["q"] = updateParam("p + 1");
   config.agents.count = 1;
   config.time.steps = 1;
 
@@ -334,10 +333,10 @@ TEST(SimulationRunner, EvaluatesAggregatesInDynamicExpressions)
 
   abm::config::SimulationConfig config = bassConfig();
   config.model.params["p"] = 1.0;
-  config.model.params["q"] = dynamicParam("mean(adopted)");
+  config.model.params["q"] = updateParam("mean(adopted)");
   config.agents.count = 4;
   config.time.steps = 2;
-  config.metrics.push_back(abm::config::Metric{.name = "fraction", .type = "mean", .param = "adopted"});
+  config.metrics.push_back(abm::config::Metric{.name = "fraction", .expression = "mean(adopted)"});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);
@@ -362,6 +361,7 @@ TEST(SimulationRunner, EvaluatesAggregatesInDynamicExpressions)
   const auto& records = simulation.registry().ctx().get<abm::systems::MetricsCollector>().records();
 
   ASSERT_EQ(2u, records.size());
+  EXPECT_DOUBLE_EQ(1.0, std::get<double>(records.front().value));
   EXPECT_DOUBLE_EQ(std::get<double>(records.back().value), q);
 }
 
@@ -372,7 +372,7 @@ TEST(SimulationRunner, StartsDynamicFromInitialValue)
   abm::registerAll(descriptors);
 
   abm::config::SimulationConfig config = bassConfig();
-  config.model.params["q"] = dynamicParam("q + 0.1", abm::config::Value{0.5});
+  config.model.params["q"] = updateParam("q + 0.1", abm::config::Value{0.5});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);
@@ -402,7 +402,7 @@ TEST(SimulationRunner, StartsDynamicFromZeroWithoutInitial)
   abm::registerAll(descriptors);
 
   abm::config::SimulationConfig config = bassConfig();
-  config.model.params["q"] = dynamicParam("q + 0.1");
+  config.model.params["q"] = updateParam("q + 0.1");
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);
@@ -448,7 +448,7 @@ TEST(SimulationRunner, SamplesDistributionInitialValue)
   abm::registerAll(descriptors);
 
   abm::config::SimulationConfig config = bassConfig();
-  config.model.params["q"] = dynamicParam("q + 0.1", abm::config::Value{std::string{"normal(0.5, 0.0)"}});
+  config.model.params["q"] = updateParam("q + 0.1", abm::config::Value{std::string{"normal(0.5, 0.0)"}});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);

@@ -20,8 +20,6 @@ output:
 
 metrics:
   - name: adopted
-    type: count
-    param: adopted
+    expr: "count(adopted)"
   - name: fraction
-    type: mean
-    param: adopted
+    expr: "mean(adopted)"

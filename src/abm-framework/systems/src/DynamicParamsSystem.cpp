@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "common/Random.h"
-#include "expr/RuntimeContext.h"
+#include "expr/AgentContext.h"
 
 namespace abm::systems
 {
@@ -36,13 +36,13 @@ void DynamicParamsSystem::run(abm::core::registry& registry)
 
   for(const abm::core::entity agent : *storages.front())
   {
-    abm::expr::RuntimeContext context{
+    abm::expr::AgentContext context{
       registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::DynamicParameters)};
 
     m_values.clear();
 
     for(const abm::plan::Binding& binding : m_bindings)
-      m_values.push_back(binding.expression->evaluate(context));
+      m_values.push_back(binding.update->evaluate(context));
 
     // TODO(ABM_19): перевести обновление параметров на общий Accessor/BufferTable,
     // когда появится двойной буфер компонентов.

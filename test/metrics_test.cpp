@@ -31,8 +31,7 @@ abm::config::SimulationConfig bassMetricsConfig()
   config.output.path = "out.csv";
   config.metrics.push_back(abm::config::Metric{
     .name = "fraction",
-    .type = "mean",
-    .param = "adopted",
+    .expression = "mean(adopted)",
   });
   return config;
 }
@@ -79,8 +78,8 @@ TEST(MetricsSystem, ResetsAggregationsBetweenSteps)
   config.agents.count = 10;
   config.time.steps = 3;
   config.metrics.clear();
-  config.metrics.push_back(abm::config::Metric{.name = "adopted", .type = "count", .param = "adopted"});
-  config.metrics.push_back(abm::config::Metric{.name = "fraction", .type = "mean", .param = "adopted"});
+  config.metrics.push_back(abm::config::Metric{.name = "adopted", .expression = "count(adopted)"});
+  config.metrics.push_back(abm::config::Metric{.name = "fraction", .expression = "mean(adopted)"});
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);

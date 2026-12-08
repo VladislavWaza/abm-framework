@@ -17,27 +17,18 @@
 namespace abm::plan
 {
 
-/// Режим вычисления параметра.
-enum class BindingMode
-{
-  Static, ///< Вычислить один раз при сборке.
-  Dynamic ///< Вычислять на каждом шаге.
-}; // enum class BindingMode
-
 /// Параметр модели, разрешённый в поле компонента.
 struct Binding : abm::core::FieldReference
 {
-  std::shared_ptr<const abm::expr::Expression> expression; ///< Выражение параметра.
-  std::shared_ptr<const abm::expr::Expression> initial;    ///< Начальное значение dynamic-поля; nullptr — поле не трогается.
-  BindingMode mode{BindingMode::Static};                   ///< Режим вычисления.
+  std::shared_ptr<const abm::expr::Expression> initial; ///< Начальное значение; nullptr — поле не трогается.
+  std::shared_ptr<const abm::expr::Expression> update;  ///< Правило обновления на шаге; nullptr — параметр постоянный.
 }; // struct Binding
 
-/// Метрика, разрешённая в поле компонента.
-struct MetricBinding : abm::core::FieldReference
+/// Метрика вывода: выражение над полями всех агентов.
+struct MetricBinding
 {
   std::string column;                                     ///< Имя колонки в выводе.
-  std::string aggregation;                                ///< Имя агрегации.
-  abm::core::AggregationDescriptor aggregationDescriptor; ///< Фабрика накопителя.
+  std::shared_ptr<const abm::expr::Expression> expression; ///< Что считать на шаге.
 }; // struct MetricBinding
 
 /// Что нужно построить и выполнить для этой симуляции.

@@ -43,10 +43,13 @@ public:
   }
 }; // class FakeContext
 
-/// Разобрать выражение без полей.
+/// Разобрать выражение без полей и без разрешённых вызовов.
 abm::expr::ParseResult parseWithoutFields(const std::string_view text)
 {
-  return abm::expr::ExpressionParser::parse(text, [](std::string_view) { return std::nullopt; });
+  return abm::expr::ExpressionParser::parse(
+    text, [](std::string_view) { return std::nullopt; },
+    [](std::string_view, const auto&)
+    { return abm::expr::CallResolution{std::nullopt, "вызовы не поддерживаются"}; });
 }
 
 } // namespace
@@ -104,7 +107,8 @@ TEST(Expr, ReadsFieldAndStep)
       return name == "q" ? std::optional<abm::core::FieldReference>{
                              abm::core::FieldReference{.component = 1, .field = fieldId}}
                          : std::nullopt;
-    });
+    },
+    [](std::string_view, const auto&) { return abm::expr::CallResolution{std::nullopt, "вызовы не поддерживаются"}; });
 
   ASSERT_TRUE(fieldParsed.expression);
 
@@ -135,11 +139,11 @@ TEST(Expr, ReportsSyntaxErrors)
   }
 }
 
-// вызовы распознаются, но на этом этапе не вычисляются.
-TEST(Expr, MarksCalls)
+// неразрешённый вызов сообщает ошибку резолвера, а не создаёт узел.
+TEST(Expr, ReportsUnresolvedCall)
 {
   const abm::expr::ParseResult parsed = parseWithoutFields("mean(1)");
 
-  ASSERT_TRUE(parsed.expression);
-  EXPECT_TRUE(parsed.expression->usesCalls());
+  EXPECT_FALSE(parsed.expression);
+  EXPECT_EQ("вызовы не поддерживаются", parsed.error);
 }

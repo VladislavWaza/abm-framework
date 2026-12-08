@@ -128,27 +128,22 @@ core::Value evaluateNode(const Expression::Node& node, EvalContext& context)
 
     case Expression::Node::Type::Aggregate:
     {
-      const auto& aggregate = std::get<Expression::Node::AggregateCall>(node.call);
+      const auto& aggregate = std::get<AggregateCall>(node.call);
       return context.aggregate(aggregate.descriptor, aggregate.field, aggregate.fieldType);
     }
-
-    case Expression::Node::Type::Call:
-      assert(false);
-      return 0.0;
   }
 
   assert(false);
   return 0.0;
 }
 
-/// Признаки того, что выражение использует поле, step или вызов.
+/// Признаки того, что выражение зависит от состояния прогона.
 enum NodeFlags : unsigned
 {
   UsesField = 1u,
   UsesStep = 2u,
-  UsesCall = 4u,
+  UsesAggregate = 4u,
   UsesDistribution = 8u,
-  UsesAggregate = 16u,
 }; // enum NodeFlags
 
 /// Собрать признаки использования по поддереву за один проход.
@@ -164,17 +159,13 @@ unsigned nodeFlags(const Expression::Node& node)
       flags |= UsesField;
       break;
     case Expression::Node::Type::Aggregate:
-      flags |= UsesField | UsesCall | UsesAggregate;
+      flags |= UsesAggregate;
       break;
     case Expression::Node::Type::Step:
       flags |= UsesStep;
       break;
-    case Expression::Node::Type::Call:
-    case Expression::Node::Type::Function:
-      flags |= UsesCall;
-      break;
     case Expression::Node::Type::Distribution:
-      flags |= UsesCall | UsesDistribution;
+      flags |= UsesDistribution;
       break;
     default:
       break;
@@ -184,32 +175,6 @@ unsigned nodeFlags(const Expression::Node& node)
     flags |= nodeFlags(*arg);
 
   return flags;
-}
-
-/// Проверить, что узел скомпилирован и несёт payload своего вида.
-/// @param node Корень поддерева.
-void assertNodeIsCompiled(const Expression::Node& node)
-{
-  switch(node.type)
-  {
-    case Expression::Node::Type::Call:
-      assert(false);
-      break;
-    case Expression::Node::Type::Function:
-      assert(std::holds_alternative<core::FunctionDescriptor>(node.call));
-      break;
-    case Expression::Node::Type::Distribution:
-      assert(std::holds_alternative<core::DistributionDescriptor>(node.call));
-      break;
-    case Expression::Node::Type::Aggregate:
-      assert(std::holds_alternative<Expression::Node::AggregateCall>(node.call));
-      break;
-    default:
-      break;
-  }
-
-  for(const std::shared_ptr<const Expression::Node>& arg : node.args)
-    assertNodeIsCompiled(*arg);
 }
 
 /// Контекст, запрещающий всё, что зависит от прогона.
@@ -253,9 +218,8 @@ Expression::Expression(std::shared_ptr<const Node> root)
   const unsigned flags = nodeFlags(*m_root);
   m_usesFields = (flags & UsesField) != 0u;
   m_usesStep = (flags & UsesStep) != 0u;
-  m_usesCalls = (flags & UsesCall) != 0u;
-  m_usesDistributions = (flags & UsesDistribution) != 0u;
   m_usesAggregates = (flags & UsesAggregate) != 0u;
+  m_usesDistributions = (flags & UsesDistribution) != 0u;
 }
 
 std::shared_ptr<const Expression> Expression::literal(core::Value value)
@@ -264,15 +228,7 @@ std::shared_ptr<const Expression> Expression::literal(core::Value value)
   node->type = Node::Type::Literal;
   node->literal = std::move(value);
 
-  return fromNode(std::move(node));
-}
-
-std::shared_ptr<const Expression> Expression::fromNode(std::shared_ptr<const Node> root)
-{
-  if(root)
-    assertNodeIsCompiled(*root);
-
-  return std::shared_ptr<const Expression>{new Expression{std::move(root)}};
+  return std::shared_ptr<const Expression>{new Expression{std::move(node)}};
 }
 
 core::Value Expression::evaluate() const
@@ -300,19 +256,14 @@ bool Expression::usesStep() const
   return m_usesStep;
 }
 
-bool Expression::usesCalls() const
+bool Expression::usesAggregates() const
 {
-  return m_usesCalls;
+  return m_usesAggregates;
 }
 
 bool Expression::usesDistributions() const
 {
   return m_usesDistributions;
-}
-
-bool Expression::usesAggregates() const
-{
-  return m_usesAggregates;
 }
 
 const Expression::Node& Expression::root() const

@@ -58,7 +58,7 @@ constexpr std::string_view GROUPS_KEY = "groups";
 constexpr std::string_view STEPS_KEY = "steps";
 constexpr std::string_view FORMAT_KEY = "format";
 constexpr std::string_view PATH_KEY = "path";
-constexpr std::string_view PARAM_KEY = "param";
+constexpr std::string_view EXPR_KEY = "expr";
 
 /// Взять дочерний узел по имени ключа.
 YAML::Node child(const YAML::Node& yaml, const std::string_view key)
@@ -199,8 +199,7 @@ std::vector<FieldDescriptor> getConfigDescriptor()
 
   std::vector<FieldDescriptor> METRIC_FIELDS{
     FieldDescriptor{.name = NAME_KEY, .required = true, .node = ScalarDescriptor{Value::Type::Text}},
-    FieldDescriptor{.name = TYPE_KEY, .required = true, .node = ScalarDescriptor{Value::Type::Text}},
-    FieldDescriptor{.name = PARAM_KEY, .required = true, .node = ScalarDescriptor{Value::Type::Text}},
+    FieldDescriptor{.name = EXPR_KEY, .required = true, .node = ScalarDescriptor{Value::Type::Text}},
   };
 
   return {
@@ -403,8 +402,7 @@ std::vector<Metric> ConfigLoader::getMetrics(const std::vector<Value>& items)
 
     Metric metric;
     metric.name = getRequiredValue(node, NAME_KEY).asText();
-    metric.type = getRequiredValue(node, TYPE_KEY).asText();
-    metric.param = getRequiredValue(node, PARAM_KEY).asText();
+    metric.expression = getRequiredValue(node, EXPR_KEY).asText();
 
     for(const Metric& other : metrics)
     {

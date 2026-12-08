@@ -10,7 +10,7 @@
 
 #include "common/Random.h"
 #include "expr/AggregationService.h"
-#include "expr/RuntimeContext.h"
+#include "expr/AgentContext.h"
 #include "systems/DynamicParamsSystem.h"
 #include "systems/MetricsCollector.h"
 #include "systems/MetricsSystem.h"
@@ -21,26 +21,16 @@ namespace abm::sim
 namespace
 {
 
-/// Применить к агентам биндинги, вычисляемые при сборке.
+/// Применить к агентам начальные значения параметров.
 /// @param registry Реестр мира.
 /// @param plan План с биндингами.
 /// @param agents Агенты, созданные по плану.
-/// @param initial true — начальные значения dynamic-биндингов, false — static-значения.
-void applyBuildBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
-                        const std::vector<abm::core::entity>& agents, const bool initial)
+void applyInitialBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
+                          const std::vector<abm::core::entity>& agents)
 {
-  using ExpressionPtr = std::shared_ptr<const abm::expr::Expression> abm::plan::Binding::*;
-
-  const ExpressionPtr select = initial ? &abm::plan::Binding::initial : &abm::plan::Binding::expression;
-
   for(const abm::plan::Binding& binding : plan.bindings)
   {
-    const bool matches = initial ? (binding.mode == abm::plan::BindingMode::Dynamic)
-                                 : (binding.mode == abm::plan::BindingMode::Static);
-
-    const std::shared_ptr<const abm::expr::Expression>& expression = binding.*select;
-
-    if(!matches || expression == nullptr)
+    if(binding.initial == nullptr)
       continue;
 
     auto* storage = registry.storage(binding.component);
@@ -50,8 +40,8 @@ void applyBuildBindings(abm::core::registry& registry, const abm::plan::Simulati
 
     for(const abm::core::entity agent : agents)
     {
-      abm::expr::RuntimeContext context{registry, agent, random};
-      const abm::core::Value value = expression->evaluate(context);
+      abm::expr::AgentContext context{registry, agent, random};
+      const abm::core::Value value = binding.initial->evaluate(context);
 
       void* instance = storage->value(agent);
       assert(instance != nullptr);
@@ -110,20 +100,19 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
       component.emplace(registry, agent);
   }
 
-  applyBuildBindings(registry, plan, agents, false);
-  applyBuildBindings(registry, plan, agents, true);
+  applyInitialBindings(registry, plan, agents);
 
-  std::vector<abm::plan::Binding> dynamicBindings;
+  std::vector<abm::plan::Binding> updateBindings;
 
   for(const abm::plan::Binding& binding : plan.bindings)
   {
-    if(binding.mode == abm::plan::BindingMode::Dynamic)
-      dynamicBindings.push_back(binding);
+    if(binding.update != nullptr)
+      updateBindings.push_back(binding);
   }
 
   std::vector<abm::core::SystemDescriptor> systemPlaces = plan.systems;
   std::vector<std::unique_ptr<abm::core::System>> systems;
-  systems.reserve(plan.systems.size() + (dynamicBindings.empty() ? 0u : 1u) +
+  systems.reserve(plan.systems.size() + (updateBindings.empty() ? 0u : 1u) +
                   (plan.metrics.empty() ? 0u : 1u));
 
   for(const abm::core::SystemDescriptor& descriptor : plan.systems)
@@ -132,7 +121,7 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
     systems.push_back(descriptor.create());
   }
 
-  if(!dynamicBindings.empty())
+  if(!updateBindings.empty())
   {
     const abm::core::SystemDescriptor dynamicPlace{
       .name = "dynamic_params",
@@ -142,7 +131,7 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
     };
 
     insertSystem(systems, systemPlaces, dynamicPlace,
-                 std::make_unique<abm::systems::DynamicParamsSystem>(std::move(dynamicBindings)));
+                 std::make_unique<abm::systems::DynamicParamsSystem>(std::move(updateBindings)));
   }
 
   if(!plan.metrics.empty())

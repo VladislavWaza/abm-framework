@@ -1,30 +1,20 @@
 #include "systems/MetricsSystem.h"
 
 #include <cassert>
+#include <memory>
 #include <utility>
 
-#include "core/Reflection.h"
 #include "core/Step.h"
+#include "expr/AggregationService.h"
+#include "expr/StepContext.h"
 #include "systems/MetricsCollector.h"
 
 namespace abm::systems
 {
 
 MetricsSystem::MetricsSystem(std::vector<abm::plan::MetricBinding> metrics)
+  : m_metrics{std::move(metrics)}
 {
-  m_metrics.reserve(metrics.size());
-
-  for(abm::plan::MetricBinding& binding : metrics)
-  {
-    const entt::meta_data field = entt::resolve(binding.component).data(binding.field);
-    assert(field);
-    assert(binding.aggregationDescriptor.create != nullptr);
-
-    auto aggregation = binding.aggregationDescriptor.create(field.type());
-    assert(aggregation);
-
-    m_metrics.push_back(MetricSlot{std::move(binding), std::move(aggregation)});
-  }
 }
 
 void MetricsSystem::run(abm::core::registry& registry)
@@ -32,23 +22,14 @@ void MetricsSystem::run(abm::core::registry& registry)
   MetricsCollector& collector = registry.ctx().get<MetricsCollector>();
   const abm::core::Step& step = registry.ctx().get<abm::core::Step>();
 
-  for(MetricSlot& slot : m_metrics)
-  {
-    slot.aggregation->reset();
+  // Метрика читает состояние после решений шага: сбрасываем значения, посчитанные выражениями
+  // параметров до них. Накопители при этом сохраняются.
+  registry.ctx().get<std::shared_ptr<abm::expr::AggregationService>>()->invalidate();
 
-    auto* storage = registry.storage(slot.binding.component);
-    assert(storage != nullptr);
+  abm::expr::StepContext context{registry};
 
-    for(const abm::core::entity agent : *storage)
-    {
-      const void* instance = storage->value(agent);
-      assert(instance != nullptr);
-
-      slot.aggregation->add(slot.binding.read(instance));
-    }
-
-    collector.record(step.value, slot.binding.column, slot.aggregation->result());
-  }
+  for(const abm::plan::MetricBinding& metric : m_metrics)
+    collector.record(step.value, metric.column, metric.expression->evaluate(context));
 }
 
 } // namespace abm::systems
