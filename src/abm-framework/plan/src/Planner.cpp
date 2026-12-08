@@ -243,15 +243,9 @@ Planner::resolveWritableField(const std::string_view key, const std::string_view
     return std::nullopt;
   }
 
-  if(!abm::core::canWrite(field))
-  {
-    addError(label, "поле не параметризуется");
-    return std::nullopt;
-  }
-
   if(match->write == nullptr)
   {
-    addError(label, "тип поля не поддерживается параметрами");
+    addError(label, "поле не параметризуется");
     return std::nullopt;
   }
 
@@ -378,15 +372,9 @@ Planner::resolveMetric(const abm::config::Metric& metric,
   if(!match)
     return std::nullopt;
 
-  if(!abm::core::canRead(entt::resolve(match->component).data(match->field)))
-  {
-    addError(label, "поле не читается");
-    return std::nullopt;
-  }
-
   if(match->read == nullptr)
   {
-    addError(label, "тип поля не читается");
+    addError(label, "поле не читается");
     return std::nullopt;
   }
 

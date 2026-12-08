@@ -41,11 +41,8 @@ struct FieldReference
   FieldWriter write{nullptr};   ///< Запись значения поля.
 }; // struct FieldReference
 
-/// Ключ свойства «право поля» в мете: единственное место, знающее имя свойства.
+/// Ключ свойства «доступ к полю» в мете: единственное место, знающее имя свойства.
 inline constexpr entt::id_type ACCESS_PROP = entt::hashed_string::value("access");
-
-/// Ключ свойства «типизированный доступ к полю».
-inline constexpr entt::id_type ACCESSOR_PROP = entt::hashed_string::value("accessor");
 
 /// Описание компонента T для мета-механизмов: регистрация его полей с правами.
 /// Специализируется в заголовке самого компонента; компонент без специализации для
@@ -111,9 +108,7 @@ template<typename T, auto Member>
 template<typename T, auto Member>
 void registerField(entt::meta_factory<T>& factory, const entt::id_type id, const FieldAccess access)
 {
-  factory.template data<Member>(id)
-    .prop(ACCESS_PROP, access)
-    .prop(ACCESSOR_PROP, makeAccessor<T, Member>(access));
+  factory.template data<Member>(id).prop(ACCESS_PROP, makeAccessor<T, Member>(access));
 }
 
 /// Доступ к полю, записанный при его регистрации.
@@ -121,7 +116,7 @@ void registerField(entt::meta_factory<T>& factory, const entt::id_type id, const
 /// @return Аксессоры поля; пустые, если поле зарегистрировано в обход registerField.
 [[nodiscard]] inline FieldAccessor accessorOf(const entt::meta_data& field)
 {
-  const entt::meta_prop prop = field.prop(ACCESSOR_PROP);
+  const entt::meta_prop prop = field.prop(ACCESS_PROP);
 
   return prop ? prop.value().cast<FieldAccessor>() : FieldAccessor{};
 }
@@ -136,24 +131,6 @@ template<typename T>
     .reflect = &Traits<T>::reflect,
     .emplace = [](registry& reg, const entity e) { reg.emplace<T>(e); },
   };
-}
-
-/// Проверить право записи в поле из конфига: помечено Write или ReadWrite.
-/// @param field Мета-поле компонента; предполагается существующим.
-/// @return true, если поле можно задавать из конфига.
-[[nodiscard]] inline bool canWrite(const entt::meta_data& field)
-{
-  const entt::meta_prop prop = field.prop(ACCESS_PROP);
-  return prop && prop.value().cast<FieldAccess>() != FieldAccess::Read;
-}
-
-/// Проверить право чтения поля мета-механизмами: без пометки, Read или ReadWrite.
-/// @param field Мета-поле компонента; предполагается существующим.
-/// @return true, если поле видно статистике и дампам.
-[[nodiscard]] inline bool canRead(const entt::meta_data& field)
-{
-  const entt::meta_prop prop = field.prop(ACCESS_PROP);
-  return !prop || prop.value().cast<FieldAccess>() != FieldAccess::Write;
 }
 
 } // namespace abm::core

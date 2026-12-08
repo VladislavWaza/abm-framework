@@ -73,7 +73,7 @@ TEST(DescriptorRegistry, ReflectsComponentsWhenRegisteringModel)
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
 
   ASSERT_TRUE(p);
-  EXPECT_TRUE(abm::core::canWrite(p));
+  EXPECT_NE(nullptr, abm::core::accessorOf(p).write);
 
   const abm::core::ModelDescriptor* model = registry.getModelDescriptor("bass");
 

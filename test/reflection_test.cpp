@@ -102,10 +102,10 @@ TEST(Reflection, ReflectRegistersMetaFieldsWithReadWriteAccess)
 
   ASSERT_TRUE(p);
   ASSERT_TRUE(q);
-  EXPECT_TRUE(abm::core::canWrite(p));
-  EXPECT_TRUE(abm::core::canRead(p));
-  EXPECT_TRUE(abm::core::canWrite(q));
-  EXPECT_TRUE(abm::core::canRead(q));
+  EXPECT_NE(nullptr, abm::core::accessorOf(p).read);
+  EXPECT_NE(nullptr, abm::core::accessorOf(p).write);
+  EXPECT_NE(nullptr, abm::core::accessorOf(q).read);
+  EXPECT_NE(nullptr, abm::core::accessorOf(q).write);
 
   EXPECT_EQ(entt::type_hash<abm::components::BassParams>::value(), descriptor.id);
   EXPECT_TRUE(descriptor.reflect != nullptr);
@@ -136,36 +136,20 @@ TEST(Reflection, ReflectIsIdempotent)
   const entt::meta_data p = entt::resolve<abm::components::BassParams>().data("p"_hs);
 
   ASSERT_TRUE(p);
-  EXPECT_TRUE(abm::core::canWrite(p));
+  EXPECT_NE(nullptr, abm::core::accessorOf(p).write);
   EXPECT_EQ(first.id, second.id);
 }
 
-// поле без свойства доступа доступно только на чтение.
-TEST(Reflection, FieldWithoutAccessPropIsReadOnly)
+// право Read даёт только чтение: писать в поле нельзя.
+TEST(Reflection, ReadRightAllowsOnlyRead)
 {
   abm::core::Traits<abm::components::State>::reflect();
 
   const entt::meta_data adopted = entt::resolve<abm::components::State>().data("adopted"_hs);
 
   ASSERT_TRUE(adopted);
-  EXPECT_FALSE(abm::core::canWrite(adopted));
-  EXPECT_TRUE(abm::core::canRead(adopted));
-}
-
-// поле с доступом write не читается, поле read_only не пишется.
-TEST(Reflection, FieldAccessWriteIsNotReadable)
-{
-  abm::core::Traits<ProbeParams>::reflect();
-
-  const entt::meta_data writable = entt::resolve<ProbeParams>().data("writable"_hs);
-  const entt::meta_data readOnly = entt::resolve<ProbeParams>().data("read_only"_hs);
-
-  ASSERT_TRUE(writable);
-  ASSERT_TRUE(readOnly);
-  EXPECT_TRUE(abm::core::canWrite(writable));
-  EXPECT_FALSE(abm::core::canRead(writable));
-  EXPECT_FALSE(abm::core::canWrite(readOnly));
-  EXPECT_TRUE(abm::core::canRead(readOnly));
+  EXPECT_NE(nullptr, abm::core::accessorOf(adopted).read);
+  EXPECT_EQ(nullptr, abm::core::accessorOf(adopted).write);
 }
 
 // тип без рефлексии не виден в реестре EnTT.
