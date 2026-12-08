@@ -52,7 +52,7 @@ abm::config::Value updateParam(std::string expression, std::optional<abm::config
   return abm::config::Value{std::move(spec)};
 }
 
-/// Конфиг Басса со статическим распределением параметра p.
+/// Конфиг Басса с распределением в initial параметра p.
 abm::config::SimulationConfig distributionConfig()
 {
   abm::config::SimulationConfig config = bassConfig();
@@ -122,7 +122,7 @@ std::size_t adoptedCount(abm::core::registry& world)
 /// Итог прогона: значение p после последнего шага и ряд принявших по шагам.
 struct RunOutcome
 {
-  double p{};                            ///< Значение динамического параметра после прогона.
+  double p{};                            ///< Значение обновляемого параметра после прогона.
   std::vector<std::int64_t> adopted;     ///< Число принявших на каждом шаге.
 }; // struct RunOutcome
 
@@ -224,8 +224,8 @@ TEST(SimulationRunner, RunsBassForPlannedSteps)
   EXPECT_EQ(3u, adoptedCount(simulation.registry()));
 }
 
-// dynamic-параметр обновляется на каждом шаге.
-TEST(SimulationRunner, UpdatesDynamicParameterEachStep)
+// параметр с правилом обновления пересчитывается на каждом шаге.
+TEST(SimulationRunner, UpdatesParameterEachStep)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -253,8 +253,8 @@ TEST(SimulationRunner, UpdatesDynamicParameterEachStep)
     });
 }
 
-// несколько dynamic-параметров вычисляются по старому снимку.
-TEST(SimulationRunner, UpdatesDynamicParametersFromSnapshot)
+// несколько обновляемых параметров вычисляются по старому снимку.
+TEST(SimulationRunner, UpdatesParametersFromSnapshot)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -283,8 +283,8 @@ TEST(SimulationRunner, UpdatesDynamicParametersFromSnapshot)
     });
 }
 
-// смена сида поведения меняет исходы модели, но не значения динамических параметров.
-TEST(SimulationRunner, KeepsDynamicParametersWhenBehaviourSeedChanges)
+// смена сида поведения меняет исходы модели, но не значения обновляемых параметров.
+TEST(SimulationRunner, KeepsParametersWhenBehaviourSeedChanges)
 {
   const std::optional<RunOutcome> first = runWithBehaviourSeed(1);
   const std::optional<RunOutcome> second = runWithBehaviourSeed(2);
@@ -300,8 +300,8 @@ TEST(SimulationRunner, KeepsDynamicParametersWhenBehaviourSeedChanges)
   EXPECT_NE(first->adopted, second->adopted);
 }
 
-// функция и распределение вычисляются при сборке статического параметра.
-TEST(SimulationRunner, EvaluatesCallsInStaticParameters)
+// функция и распределение вычисляются при сборке initial.
+TEST(SimulationRunner, EvaluatesCallsInInitialParameters)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -325,8 +325,8 @@ TEST(SimulationRunner, EvaluatesCallsInStaticParameters)
     });
 }
 
-// агрегат в dynamic-параметре видит всех агентов: q равен доле принявших.
-TEST(SimulationRunner, EvaluatesAggregatesInDynamicExpressions)
+// агрегат в правиле обновления видит всех агентов: q равен доле принявших.
+TEST(SimulationRunner, EvaluatesAggregatesInUpdateExpressions)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -365,8 +365,8 @@ TEST(SimulationRunner, EvaluatesAggregatesInDynamicExpressions)
   EXPECT_DOUBLE_EQ(std::get<double>(records.back().value), q);
 }
 
-// dynamic-параметр стартует с initial до первого шага.
-TEST(SimulationRunner, StartsDynamicFromInitialValue)
+// параметр с update стартует с initial до первого шага.
+TEST(SimulationRunner, StartsUpdateFromInitialValue)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -395,8 +395,8 @@ TEST(SimulationRunner, StartsDynamicFromInitialValue)
   EXPECT_DOUBLE_EQ(0.7, q);
 }
 
-// без initial dynamic-параметр стартует с нуля компонента.
-TEST(SimulationRunner, StartsDynamicFromZeroWithoutInitial)
+// без initial параметр с update стартует с нуля компонента.
+TEST(SimulationRunner, StartsUpdateFromZeroWithoutInitial)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -425,8 +425,8 @@ TEST(SimulationRunner, StartsDynamicFromZeroWithoutInitial)
   EXPECT_DOUBLE_EQ(0.2, q);
 }
 
-// static-распределение даёт агентам разные значения и воспроизводится по сиду.
-TEST(SimulationRunner, SamplesStaticDistributionPerAgent)
+// распределение в initial даёт агентам разные значения и воспроизводится по сиду.
+TEST(SimulationRunner, SamplesInitialDistributionPerAgent)
 {
   const std::vector<double> first = parameterValues(distributionConfig());
   const std::vector<double> second = parameterValues(distributionConfig());

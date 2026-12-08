@@ -11,9 +11,9 @@
 #include "common/Random.h"
 #include "expr/AggregationService.h"
 #include "expr/AgentContext.h"
-#include "systems/DynamicParamsSystem.h"
 #include "systems/MetricsCollector.h"
 #include "systems/MetricsSystem.h"
+#include "systems/ParameterUpdateSystem.h"
 
 namespace abm::sim
 {
@@ -36,7 +36,7 @@ void applyInitialBindings(abm::core::registry& registry, const abm::plan::Simula
     auto* storage = registry.storage(binding.component);
     assert(storage != nullptr);
 
-    abm::common::Random& random = abm::common::randomOf(registry, abm::common::RandomStream::StaticParameters);
+    abm::common::Random& random = abm::common::randomOf(registry, abm::common::RandomStream::InitialParameters);
 
     for(const abm::core::entity agent : agents)
     {
@@ -123,15 +123,15 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
 
   if(!updateBindings.empty())
   {
-    const abm::core::SystemDescriptor dynamicPlace{
-      .name = "dynamic_params",
-      .phase = abm::systems::DynamicParamsSystem::PHASE,
-      .priority = abm::systems::DynamicParamsSystem::PRIORITY,
+    const abm::core::SystemDescriptor updatePlace{
+      .name = "parameter_updates",
+      .phase = abm::systems::ParameterUpdateSystem::PHASE,
+      .priority = abm::systems::ParameterUpdateSystem::PRIORITY,
       .create = nullptr,
     };
 
-    insertSystem(systems, systemPlaces, dynamicPlace,
-                 std::make_unique<abm::systems::DynamicParamsSystem>(std::move(updateBindings)));
+    insertSystem(systems, systemPlaces, updatePlace,
+                 std::make_unique<abm::systems::ParameterUpdateSystem>(std::move(updateBindings)));
   }
 
   if(!plan.metrics.empty())

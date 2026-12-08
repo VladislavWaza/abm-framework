@@ -12,10 +12,10 @@ std::string_view streamName(const RandomStream stream)
   {
     case RandomStream::Topology:
       return "topology";
-    case RandomStream::StaticParameters:
-      return "static_parameters";
-    case RandomStream::DynamicParameters:
-      return "dynamic_parameters";
+    case RandomStream::InitialParameters:
+      return "initial_parameters";
+    case RandomStream::ParameterUpdates:
+      return "parameter_updates";
     case RandomStream::Behaviour:
       return "behaviour";
   }

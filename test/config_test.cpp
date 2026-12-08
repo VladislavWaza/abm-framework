@@ -86,17 +86,17 @@ model:
   type: bass
   params:
     p: 0.03
-    q: {value: "0.38", mode: static}
+    q: {initial: 0.38}
 agents:
   groups:
     - name: innovators
       count: 100
       params:
-        p: {value: "normal(0.03, 0.01)", mode: static}
+        p: {initial: "normal(0.03, 0.01)"}
     - name: imitators
       count: 900
       params:
-        q: {value: "0.38 + 0.01*step", mode: dynamic}
+        q: {update: "0.38 + 0.01*step"}
 network:
   type: er
   params: {mean_degree: 6}
@@ -113,7 +113,7 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_EQ(std::int64_t{100}, config.agents.groups[0].count);
   EXPECT_EQ(abm::config::Value::Type::Map, config.model.params.at("q").type());
   EXPECT_EQ(abm::config::Value::Type::Map, config.agents.groups[0].params.at("p").type());
-  EXPECT_EQ("dynamic", config.agents.groups[1].params.at("q").asMap().at("mode").asText());
+  EXPECT_EQ("0.38 + 0.01*step", config.agents.groups[1].params.at("q").asMap().at("update").asText());
   ASSERT_TRUE(config.network.has_value());
   EXPECT_EQ("er", config.network->type);
   EXPECT_EQ(abm::config::Value::Type::Integer, config.network->params.at("mean_degree").type());
@@ -126,11 +126,11 @@ TEST(Config, AcceptsSemanticallyInvalidValues)
 model:
   type: bass
   params:
-    p: {value: 0.03, mode: fast}
+    p: {initial: 0.03, wrong: fast}
 agents:
   count: 10
   groups:
-    - {name: g, count: 10, params: {p: {value: 1, extra: 2}}}
+    - {name: g, count: 10, params: {p: {initial: 1, extra: 2}}}
 network: {type: er, params: {x: 1}}
 time: {steps: 1}
 output: {format: json, path: out/result.json}

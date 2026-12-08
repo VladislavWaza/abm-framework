@@ -1,4 +1,4 @@
-add_library(abm-systems OBJECT src/BassSystem.cpp src/DynamicParamsSystem.cpp src/MetricsSystem.cpp)
+add_library(abm-systems OBJECT src/BassSystem.cpp src/MetricsSystem.cpp src/ParameterUpdateSystem.cpp)
 
 target_include_directories(abm-systems PUBLIC ${ABM_FRAMEWORK_INCLUDE_DIR})
 

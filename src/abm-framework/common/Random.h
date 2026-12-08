@@ -42,8 +42,8 @@ private:
 enum class RandomStream
 {
   Topology,          ///< Структура сети при построении.
-  StaticParameters,  ///< Значения агентов при создании.
-  DynamicParameters, ///< Значения динамических параметров на шаге.
+  InitialParameters, ///< Значения агентов при создании.
+  ParameterUpdates,  ///< Значения параметров на шаге.
   Behaviour          ///< Исходы систем модели на шаге.
 }; // enum class RandomStream
 

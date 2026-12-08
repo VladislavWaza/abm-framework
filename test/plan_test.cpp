@@ -332,7 +332,7 @@ TEST_F(PlanTest, AppliesRandomSeeds)
   abm::config::SimulationConfig config = configFor("bass");
   config.random["master_seed"] = std::int64_t{42};
   config.random["topology"] = std::int64_t{1001};
-  config.random["dynamic_parameters"] = std::int64_t{7};
+  config.random["parameter_updates"] = std::int64_t{7};
 
   const abm::plan::PlanResult result = build(config);
 
@@ -345,7 +345,7 @@ TEST_F(PlanTest, AppliesRandomSeeds)
   EXPECT_EQ(std::uint64_t{1001},
             *seeds[static_cast<std::size_t>(abm::common::RandomStream::Topology)]);
   EXPECT_EQ(std::uint64_t{7},
-            *seeds[static_cast<std::size_t>(abm::common::RandomStream::DynamicParameters)]);
+            *seeds[static_cast<std::size_t>(abm::common::RandomStream::ParameterUpdates)]);
   EXPECT_FALSE(seeds[static_cast<std::size_t>(abm::common::RandomStream::Behaviour)].has_value());
 }
 

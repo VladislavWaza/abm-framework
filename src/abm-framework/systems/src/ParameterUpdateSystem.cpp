@@ -1,4 +1,4 @@
-#include "systems/DynamicParamsSystem.h"
+#include "systems/ParameterUpdateSystem.h"
 
 #include <cassert>
 #include <utility>
@@ -10,13 +10,13 @@
 namespace abm::systems
 {
 
-DynamicParamsSystem::DynamicParamsSystem(std::vector<abm::plan::Binding> bindings)
+ParameterUpdateSystem::ParameterUpdateSystem(std::vector<abm::plan::Binding> bindings)
   : m_bindings{std::move(bindings)}
 {
   m_values.reserve(m_bindings.size());
 }
 
-void DynamicParamsSystem::run(abm::core::registry& registry)
+void ParameterUpdateSystem::run(abm::core::registry& registry)
 {
   if(m_bindings.empty())
     return;
@@ -37,7 +37,7 @@ void DynamicParamsSystem::run(abm::core::registry& registry)
   for(const abm::core::entity agent : *storages.front())
   {
     abm::expr::AgentContext context{
-      registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::DynamicParameters)};
+      registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::ParameterUpdates)};
 
     m_values.clear();
 

@@ -63,7 +63,7 @@ TEST(Random, StreamsDiffer)
   abm::common::RandomStreams streams{42};
 
   EXPECT_NE(uniformDraws(streams[abm::common::RandomStream::Topology], 32),
-            uniformDraws(streams[abm::common::RandomStream::StaticParameters], 32));
+            uniformDraws(streams[abm::common::RandomStream::InitialParameters], 32));
 }
 
 // явный сид заменяет выведенный только у своего потока.
@@ -88,8 +88,8 @@ TEST(Random, DerivesStableStreamSeeds)
   abm::common::RandomStreams streams{42};
 
   EXPECT_EQ(0x95e112cc293da983ull, streams[abm::common::RandomStream::Topology].seed());
-  EXPECT_EQ(0x1f58b9771b4f0635ull, streams[abm::common::RandomStream::StaticParameters].seed());
-  EXPECT_EQ(0xfde0272e9477c37eull, streams[abm::common::RandomStream::DynamicParameters].seed());
+  EXPECT_EQ(0x6f0466a2a3deeac3ull, streams[abm::common::RandomStream::InitialParameters].seed());
+  EXPECT_EQ(0x9d1cbf52b75070ecull, streams[abm::common::RandomStream::ParameterUpdates].seed());
   EXPECT_EQ(0x30e93708c6020b58ull, streams[abm::common::RandomStream::Behaviour].seed());
 
   abm::common::RandomStreams other{1};
@@ -117,11 +117,11 @@ TEST(Random, ReseedingRestartsAllStreams)
 
   abm::common::seedRandomStreams(world, 7);
   const std::vector<double> first =
-    uniformDraws(abm::common::randomOf(world, abm::common::RandomStream::DynamicParameters), 32);
+    uniformDraws(abm::common::randomOf(world, abm::common::RandomStream::ParameterUpdates), 32);
 
   abm::common::seedRandomStreams(world, 7);
   const std::vector<double> second =
-    uniformDraws(abm::common::randomOf(world, abm::common::RandomStream::DynamicParameters), 32);
+    uniformDraws(abm::common::randomOf(world, abm::common::RandomStream::ParameterUpdates), 32);
 
   EXPECT_EQ(first, second);
 }
