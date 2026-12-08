@@ -51,8 +51,8 @@ public:
   virtual void reset() = 0;
 
   /// Учесть значение поля очередной сущности.
-  /// @param value Значение поля в его точном типе.
-  virtual void add(const entt::meta_any& value) = 0;
+  /// @param value Значение поля.
+  virtual void add(const Value& value) = 0;
   /// Значение метрики по накопленному.
   virtual Value result() const = 0;
 }; // class Aggregation

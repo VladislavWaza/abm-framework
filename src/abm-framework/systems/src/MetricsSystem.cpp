@@ -39,15 +39,12 @@ void MetricsSystem::run(abm::core::registry& registry)
     auto* storage = registry.storage(slot.binding.component);
     assert(storage != nullptr);
 
-    const auto componentType = entt::resolve(slot.binding.component);
-
     for(const abm::core::entity agent : *storage)
     {
-      void* instance = storage->value(agent);
+      const void* instance = storage->value(agent);
       assert(instance != nullptr);
 
-      entt::meta_any component = componentType.from_void(instance);
-      slot.aggregation->add(abm::core::metaGet(component, slot.binding.field));
+      slot.aggregation->add(slot.binding.read(instance));
     }
 
     collector.record(step.value, slot.binding.column, slot.aggregation->result());

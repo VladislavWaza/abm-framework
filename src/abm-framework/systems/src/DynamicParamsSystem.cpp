@@ -2,8 +2,8 @@
 
 #include <cassert>
 #include <utility>
+#include <vector>
 
-#include "core/Reflection.h"
 #include "expr/RuntimeContext.h"
 
 namespace abm::systems
@@ -21,36 +21,36 @@ void DynamicParamsSystem::run(abm::core::registry& registry)
     return;
 
   // TODO(ABM_21): брать агентов из AgentGroups, а не из первого storage binding.
-  auto* firstStorage = registry.storage(m_bindings.front().component);
-  assert(firstStorage != nullptr);
+  using Storage = abm::core::registry::common_type;
 
-  for(const abm::core::entity agent : *firstStorage)
+  std::vector<Storage*> storages;
+  storages.reserve(m_bindings.size());
+
+  for(const abm::plan::Binding& binding : m_bindings)
   {
+    Storage* storage = registry.storage(binding.component);
+    assert(storage != nullptr);
+    storages.push_back(storage);
+  }
+
+  for(const abm::core::entity agent : *storages.front())
+  {
+    const abm::expr::RuntimeContext context{registry, agent};
+
     m_values.clear();
 
     for(const abm::plan::Binding& binding : m_bindings)
-    {
-      const abm::expr::RuntimeContext context{registry, agent};
       m_values.push_back(binding.expression->evaluate(context));
-    }
 
     // TODO(ABM_19): перевести обновление параметров на общий Accessor/BufferTable,
     // когда появится двойной буфер компонентов.
     for(std::size_t index = 0; index < m_bindings.size(); ++index)
     {
-      const abm::plan::Binding& binding = m_bindings[index];
-
-      auto* storage = registry.storage(binding.component);
-      assert(storage != nullptr);
-
-      void* instance = storage->value(agent);
+      void* instance = storages[index]->value(agent);
       assert(instance != nullptr);
+      assert(m_bindings[index].write != nullptr);
 
-      entt::meta_any component = entt::resolve(binding.component).from_void(instance);
-      assert(binding.write != nullptr);
-      const bool written = binding.write(component, binding.field, m_values[index]);
-      assert(written);
-      static_cast<void>(written);
+      m_bindings[index].write(instance, m_values[index]);
     }
   }
 }

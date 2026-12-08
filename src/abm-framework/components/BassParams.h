@@ -25,9 +25,11 @@ struct Traits<abm::components::BassParams>
   {
     using namespace entt::literals;
 
-    entt::meta<abm::components::BassParams>()
-      .data<&abm::components::BassParams::p>("p"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
-      .data<&abm::components::BassParams::q>("q"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite);
+    auto factory = entt::meta<abm::components::BassParams>();
+    registerField<abm::components::BassParams, &abm::components::BassParams::p>(factory, "p"_hs,
+                                                                                FieldAccess::ReadWrite);
+    registerField<abm::components::BassParams, &abm::components::BassParams::q>(factory, "q"_hs,
+                                                                                FieldAccess::ReadWrite);
   }
 }; // struct Traits<abm::components::BassParams>
 

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -14,12 +15,14 @@ namespace abm::core
 namespace
 {
 
-/// Значение поля, приведённое к нужному типу.
+/// Значение поля, приведённое к типу накопителя.
 template<typename T>
-T valueAs(const entt::meta_any& value)
+T valueAs(const Value& value)
 {
-  const entt::meta_any converted = value.allow_cast<T>();
-  return converted.cast<T>();
+  if constexpr(std::is_integral_v<T>)
+    return toInteger(value);
+
+  return static_cast<T>(toReal(value));
 }
 
 /// Сколько значений истинны.
@@ -31,9 +34,9 @@ public:
     m_count = 0;
   }
 
-  void add(const entt::meta_any& value) override
+  void add(const Value& value) override
   {
-    if(valueAs<bool>(value))
+    if(toBoolean(value))
       ++m_count;
   }
 
@@ -86,7 +89,7 @@ public:
     m_value.reset();
   }
 
-  void add(const entt::meta_any& value) override
+  void add(const Value& value) override
   {
     const T next = valueAs<T>(value);
     m_value = m_value ? Op{}(*m_value, next) : next;
@@ -123,7 +126,7 @@ public:
     m_count = 0;
   }
 
-  void add(const entt::meta_any& value) override
+  void add(const Value& value) override
   {
     m_sum += valueAs<double>(value);
     ++m_count;
@@ -148,7 +151,7 @@ public:
     m_values.clear();
   }
 
-  void add(const entt::meta_any& value) override
+  void add(const Value& value) override
   {
     m_values.push_back(valueAs<double>(value));
   }
@@ -214,7 +217,7 @@ public:
     m_moments.reset();
   }
 
-  void add(const entt::meta_any& value) override
+  void add(const Value& value) override
   {
     m_moments.add(valueAs<double>(value));
   }

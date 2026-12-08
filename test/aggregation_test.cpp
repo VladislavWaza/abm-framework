@@ -54,7 +54,7 @@ TEST_F(AggregationTest, CountsTruthyValues)
   const std::unique_ptr<abm::core::Aggregation> aggregation = count->create(entt::resolve<bool>());
 
   for(const bool value : {true, false, true, true})
-    aggregation->add(entt::meta_any{value});
+    aggregation->add(abm::core::Value{value});
 
   EXPECT_EQ(std::int64_t{3}, asInteger(aggregation->result()));
 }
@@ -67,8 +67,8 @@ TEST_F(AggregationTest, SumsIntegersWithoutPrecisionLoss)
 
   const std::unique_ptr<abm::core::Aggregation> aggregation = sum->create(entt::resolve<std::int64_t>());
 
-  aggregation->add(entt::meta_any{std::int64_t{9007199254740993}}); // 2^53 + 1
-  aggregation->add(entt::meta_any{std::int64_t{1}});
+  aggregation->add(abm::core::Value{std::int64_t{9007199254740993}}); // 2^53 + 1
+  aggregation->add(abm::core::Value{std::int64_t{1}});
 
   EXPECT_EQ(std::int64_t{9007199254740994}, asInteger(aggregation->result()));
 }
@@ -81,8 +81,8 @@ TEST_F(AggregationTest, SumsRealsAsReal)
 
   const std::unique_ptr<abm::core::Aggregation> aggregation = sum->create(entt::resolve<double>());
 
-  aggregation->add(entt::meta_any{0.5});
-  aggregation->add(entt::meta_any{0.25});
+  aggregation->add(abm::core::Value{0.5});
+  aggregation->add(abm::core::Value{0.25});
 
   EXPECT_DOUBLE_EQ(0.75, asReal(aggregation->result()));
 }
@@ -96,7 +96,7 @@ TEST_F(AggregationTest, MeansBooleansAsFraction)
   const std::unique_ptr<abm::core::Aggregation> aggregation = mean->create(entt::resolve<bool>());
 
   for(const bool value : {true, true, false, false})
-    aggregation->add(entt::meta_any{value});
+    aggregation->add(abm::core::Value{value});
 
   EXPECT_DOUBLE_EQ(0.5, asReal(aggregation->result()));
 }
@@ -114,8 +114,8 @@ TEST_F(AggregationTest, FindsExtremes)
 
   for(const std::int64_t value : {3, 1, 2})
   {
-    minimum->add(entt::meta_any{value});
-    maximum->add(entt::meta_any{value});
+    minimum->add(abm::core::Value{value});
+    maximum->add(abm::core::Value{value});
   }
 
   EXPECT_EQ(std::int64_t{1}, asInteger(minimum->result()));
@@ -132,10 +132,10 @@ TEST_F(AggregationTest, TakesMedian)
   const std::unique_ptr<abm::core::Aggregation> even = median->create(entt::resolve<double>());
 
   for(const std::int64_t value : {3, 1, 2})
-    odd->add(entt::meta_any{value});
+    odd->add(abm::core::Value{value});
 
   for(const double value : {1.0, 2.0, 3.0, 4.0})
-    even->add(entt::meta_any{value});
+    even->add(abm::core::Value{value});
 
   EXPECT_DOUBLE_EQ(2.0, asReal(odd->result()));
   EXPECT_DOUBLE_EQ(2.5, asReal(even->result()));
@@ -150,7 +150,7 @@ TEST_F(AggregationTest, CountsNonZeroNumbers)
   const std::unique_ptr<abm::core::Aggregation> aggregation = count->create(entt::resolve<std::int64_t>());
 
   for(const std::int64_t value : {0, 2, 0, -5})
-    aggregation->add(entt::meta_any{value});
+    aggregation->add(abm::core::Value{value});
 
   EXPECT_EQ(std::int64_t{2}, asInteger(aggregation->result()));
 }
@@ -164,7 +164,7 @@ TEST_F(AggregationTest, SumsBooleansAsIntegers)
   const std::unique_ptr<abm::core::Aggregation> aggregation = sum->create(entt::resolve<bool>());
 
   for(const bool value : {true, false, true})
-    aggregation->add(entt::meta_any{value});
+    aggregation->add(abm::core::Value{value});
 
   EXPECT_EQ(std::int64_t{2}, asInteger(aggregation->result()));
 }
@@ -182,8 +182,8 @@ TEST_F(AggregationTest, ComputesVarianceAndStandardDeviation)
 
   for(const double value : {2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0})
   {
-    spread->add(entt::meta_any{value});
-    deviation->add(entt::meta_any{value});
+    spread->add(abm::core::Value{value});
+    deviation->add(abm::core::Value{value});
   }
 
   EXPECT_NEAR(4.0, asReal(spread->result()), 1e-9);
@@ -201,8 +201,8 @@ TEST_F(AggregationTest, ComputesVarianceOfSingleValue)
   const std::unique_ptr<abm::core::Aggregation> spread = variance->create(entt::resolve<double>());
   const std::unique_ptr<abm::core::Aggregation> deviation = stddev->create(entt::resolve<double>());
 
-  spread->add(entt::meta_any{7.5});
-  deviation->add(entt::meta_any{7.5});
+  spread->add(abm::core::Value{7.5});
+  deviation->add(abm::core::Value{7.5});
 
   EXPECT_DOUBLE_EQ(0.0, asReal(spread->result()));
   EXPECT_DOUBLE_EQ(0.0, asReal(deviation->result()));
@@ -217,7 +217,7 @@ TEST_F(AggregationTest, KeepsVariancePrecisionForLargeValues)
   const std::unique_ptr<abm::core::Aggregation> spread = variance->create(entt::resolve<double>());
 
   for(const double value : {1e9 + 1.0, 1e9 + 2.0, 1e9 + 3.0})
-      spread->add(entt::meta_any{value});
+      spread->add(abm::core::Value{value});
 
   EXPECT_NEAR(2.0 / 3.0, asReal(spread->result()), 1e-9);
 }
@@ -230,11 +230,11 @@ TEST_F(AggregationTest, ResetsBetweenSteps)
 
   const std::unique_ptr<abm::core::Aggregation> aggregation = sum->create(entt::resolve<std::int64_t>());
 
-  aggregation->add(entt::meta_any{std::int64_t{5}});
+  aggregation->add(abm::core::Value{std::int64_t{5}});
   EXPECT_EQ(std::int64_t{5}, asInteger(aggregation->result()));
 
   aggregation->reset();
-  aggregation->add(entt::meta_any{std::int64_t{2}});
+  aggregation->add(abm::core::Value{std::int64_t{2}});
 
   EXPECT_EQ(std::int64_t{2}, asInteger(aggregation->result()));
 }

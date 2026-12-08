@@ -82,11 +82,13 @@ std::vector<abm::core::FieldReference> Planner::findFieldReferences(
 
     if(data)
     {
+      const abm::core::FieldAccessor accessor = abm::core::accessorOf(data);
+
       matches.push_back(abm::core::FieldReference{
         .component = component.id,
         .field = fieldId,
-        .read = abm::core::readerFor(data.type()),
-        .write = abm::core::writerFor(data.type()),
+        .read = accessor.read,
+        .write = accessor.write,
       });
     }
   }
@@ -233,12 +235,6 @@ Planner::resolveWritableField(const std::string_view key, const std::string_view
   if(!match)
     return std::nullopt;
 
-  if(match->write == nullptr)
-  {
-    addError(label, "тип поля не поддерживается параметрами");
-    return std::nullopt;
-  }
-
   const entt::meta_data field = entt::resolve(match->component).data(match->field);
 
   if(field.is_const())
@@ -250,6 +246,12 @@ Planner::resolveWritableField(const std::string_view key, const std::string_view
   if(!abm::core::canWrite(field))
   {
     addError(label, "поле не параметризуется");
+    return std::nullopt;
+  }
+
+  if(match->write == nullptr)
+  {
+    addError(label, "тип поля не поддерживается параметрами");
     return std::nullopt;
   }
 
@@ -382,7 +384,13 @@ Planner::resolveMetric(const abm::config::Metric& metric,
     return std::nullopt;
   }
 
-  return MetricBinding{{match->component, match->field}, metric.name, metric.type, *aggregationDescriptor};
+  if(match->read == nullptr)
+  {
+    addError(label, "тип поля не читается");
+    return std::nullopt;
+  }
+
+  return MetricBinding{*match, metric.name, metric.type, *aggregationDescriptor};
 }
 
 void Planner::applyAgentsToPlan(const abm::config::AgentsConfig& agents, SimulationPlan& plan)

@@ -89,14 +89,14 @@ struct Traits<ProbeParams>
   {
     using namespace entt::literals;
 
-    entt::meta<ProbeParams>()
-      .data<&ProbeParams::integer>("integer"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
-      .data<&ProbeParams::narrow>("narrow"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
-      .data<&ProbeParams::single>("single"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
-      .data<&ProbeParams::flag>("flag"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
-      .data<&ProbeParams::writable>("writable"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite)
-      .data<&ProbeParams::readOnly>("read_only"_hs).prop(ACCESS_PROP, FieldAccess::Read)
-      .data<&ProbeParams::hidden>("hidden"_hs).prop(ACCESS_PROP, FieldAccess::Write);
+    auto factory = entt::meta<ProbeParams>();
+    registerField<ProbeParams, &ProbeParams::integer>(factory, "integer"_hs, FieldAccess::ReadWrite);
+    registerField<ProbeParams, &ProbeParams::narrow>(factory, "narrow"_hs, FieldAccess::ReadWrite);
+    registerField<ProbeParams, &ProbeParams::single>(factory, "single"_hs, FieldAccess::ReadWrite);
+    registerField<ProbeParams, &ProbeParams::flag>(factory, "flag"_hs, FieldAccess::ReadWrite);
+    registerField<ProbeParams, &ProbeParams::writable>(factory, "writable"_hs, FieldAccess::ReadWrite);
+    registerField<ProbeParams, &ProbeParams::readOnly>(factory, "read_only"_hs, FieldAccess::Read);
+    registerField<ProbeParams, &ProbeParams::hidden>(factory, "hidden"_hs, FieldAccess::Write);
   }
 }; // struct Traits<ProbeParams>
 
@@ -108,7 +108,8 @@ struct Traits<TwinParams>
   {
     using namespace entt::literals;
 
-    entt::meta<TwinParams>().data<&TwinParams::writable>("writable"_hs).prop(ACCESS_PROP, FieldAccess::ReadWrite);
+    auto factory = entt::meta<TwinParams>();
+    registerField<TwinParams, &TwinParams::writable>(factory, "writable"_hs, FieldAccess::ReadWrite);
   }
 }; // struct Traits<TwinParams>
 
@@ -425,6 +426,18 @@ TEST_F(PlanTest, RejectsFunctionCall)
 
   EXPECT_FALSE(result.plan.has_value());
   EXPECT_TRUE(hasError(result, "параметр \"p\""));
+}
+
+// выражение не читает поле, у которого есть только право записи.
+TEST_F(PlanTest, RejectsExpressionOnWriteOnlyField)
+{
+  abm::config::SimulationConfig config = configFor("probe");
+  config.model.params["writable"] = paramSpec("hidden + 1.0", "dynamic");
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_FALSE(result.plan.has_value());
+  EXPECT_TRUE(hasError(result, "параметр \"writable\""));
 }
 
 // скаляр приводится к типу поля: дробное в целое с усечением, float, bool.

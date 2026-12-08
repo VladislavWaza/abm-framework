@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstdint>
 
 #include <gtest/gtest.h>
 
@@ -30,6 +31,14 @@ struct LazyProbe
   double value;
 }; // struct LazyProbe
 
+/// Компонент для проверки типизированного доступа ко всем поддерживаемым видам поля.
+struct AccessProbe
+{
+  bool flag;            ///< Логическое поле.
+  std::int32_t narrow;  ///< Узкое целое: проверяем усечение при записи.
+  double real;          ///< Дробное поле.
+}; // struct AccessProbe
+
 } // namespace
 
 namespace abm::core
@@ -43,13 +52,13 @@ struct Traits<ProbeParams>
   {
     using namespace entt::literals;
 
-    entt::meta<ProbeParams>()
-      .data<&ProbeParams::writable>("writable"_hs).prop(ACCESS_PROP, FieldAccess::Write)
-      .data<&ProbeParams::readOnly>("read_only"_hs).prop(ACCESS_PROP, FieldAccess::Read);
+    auto factory = entt::meta<ProbeParams>();
+    registerField<ProbeParams, &ProbeParams::writable>(factory, "writable"_hs, FieldAccess::Write);
+    registerField<ProbeParams, &ProbeParams::readOnly>(factory, "read_only"_hs, FieldAccess::Read);
   }
 }; // struct Traits<ProbeParams>
 
-/// Описание LazyProbe для мета-механизмов.
+/// Описание LazyProbe: поле без прав и без аксессоров.
 template<>
 struct Traits<LazyProbe>
 {
@@ -60,6 +69,21 @@ struct Traits<LazyProbe>
     entt::meta<LazyProbe>().data<&LazyProbe::value>("value"_hs);
   }
 }; // struct Traits<LazyProbe>
+
+/// Описание AccessProbe для мета-механизмов.
+template<>
+struct Traits<AccessProbe>
+{
+  static void reflect()
+  {
+    using namespace entt::literals;
+
+    auto factory = entt::meta<AccessProbe>();
+    registerField<AccessProbe, &AccessProbe::flag>(factory, "flag"_hs, FieldAccess::ReadWrite);
+    registerField<AccessProbe, &AccessProbe::narrow>(factory, "narrow"_hs, FieldAccess::ReadWrite);
+    registerField<AccessProbe, &AccessProbe::real>(factory, "real"_hs, FieldAccess::ReadWrite);
+  }
+}; // struct Traits<AccessProbe>
 
 } // namespace abm::core
 
@@ -159,32 +183,53 @@ TEST(Reflection, ComponentWithoutReflectionIsInvisible)
   EXPECT_EQ(0u, registered);
 }
 
-// значение, записанное через metaSet, читается обратно через metaGet.
-TEST(Reflection, MetaSetWritesFieldAndMetaGetReadsItBack)
+// аксессоры читают и пишут поля всех поддерживаемых видов через экземпляр компонента.
+TEST(Reflection, ProvidesTypedFieldAccess)
 {
-  abm::core::Traits<abm::components::BassParams>::reflect();
+  abm::core::Traits<AccessProbe>::reflect();
 
-  abm::components::BassParams params{0.01, 0.05};
-  entt::meta_any component = entt::forward_as_meta(params);
+  const entt::meta_type type = entt::resolve<AccessProbe>();
+  AccessProbe probe{false, 0, 0.0};
 
-  ASSERT_TRUE(abm::core::metaSet(component, "p"_hs, entt::meta_any{0.03}));
+  const abm::core::FieldAccessor flag = abm::core::accessorOf(type.data("flag"_hs));
+  ASSERT_NE(nullptr, flag.read);
+  ASSERT_NE(nullptr, flag.write);
 
-  EXPECT_DOUBLE_EQ(0.03, params.p);
-  EXPECT_DOUBLE_EQ(0.03, abm::core::metaGet(component, "p"_hs).cast<double>());
-  EXPECT_DOUBLE_EQ(0.05, params.q);
+  flag.write(&probe, std::int64_t{1});
+  EXPECT_TRUE(probe.flag);
+  EXPECT_EQ(abm::core::Value{true}, flag.read(&probe));
+
+  const abm::core::FieldAccessor narrow = abm::core::accessorOf(type.data("narrow"_hs));
+  ASSERT_NE(nullptr, narrow.write);
+
+  narrow.write(&probe, 2.7);
+  EXPECT_EQ(std::int32_t{2}, probe.narrow);
+  EXPECT_EQ(abm::core::Value{std::int64_t{2}}, narrow.read(&probe));
+
+  const abm::core::FieldAccessor real = abm::core::accessorOf(type.data("real"_hs));
+  ASSERT_NE(nullptr, real.write);
+
+  real.write(&probe, std::int64_t{3});
+  EXPECT_DOUBLE_EQ(3.0, probe.real);
+  EXPECT_EQ(abm::core::Value{3.0}, real.read(&probe));
 }
 
-// metaGet и metaSet отвергают незарегистрированное поле.
-TEST(Reflection, MetaGetAndMetaSetRejectUnknownField)
+// права поля ограничивают аксессоры, а поле без регистрации не имеет доступа.
+TEST(Reflection, LimitsAccessByFieldRights)
 {
-  abm::core::Traits<abm::components::BassParams>::reflect();
+  abm::core::Traits<ProbeParams>::reflect();
+  abm::core::Traits<LazyProbe>::reflect();
 
-  abm::components::BassParams params{0.01, 0.05};
-  entt::meta_any component = entt::forward_as_meta(params);
+  const entt::meta_type probe = entt::resolve<ProbeParams>();
 
-  EXPECT_FALSE(abm::core::metaGet(component, "z"_hs));
-  EXPECT_FALSE(abm::core::metaSet(component, "z"_hs, entt::meta_any{0.1}));
-  EXPECT_DOUBLE_EQ(0.01, params.p);
+  EXPECT_EQ(nullptr, abm::core::accessorOf(probe.data("writable"_hs)).read);
+  EXPECT_NE(nullptr, abm::core::accessorOf(probe.data("writable"_hs)).write);
+  EXPECT_NE(nullptr, abm::core::accessorOf(probe.data("read_only"_hs)).read);
+  EXPECT_EQ(nullptr, abm::core::accessorOf(probe.data("read_only"_hs)).write);
+
+  const abm::core::FieldAccessor lazy = abm::core::accessorOf(entt::resolve<LazyProbe>().data("value"_hs));
+  EXPECT_EQ(nullptr, lazy.read);
+  EXPECT_EQ(nullptr, lazy.write);
 }
 
 // emplace через дескриптор добавляет сущности компонент со значением по умолчанию.

@@ -21,14 +21,10 @@ core::Value RuntimeContext::field(const core::FieldReference& field) const
   auto* storage = m_registry.storage(field.component);
   assert(storage != nullptr);
 
-  void* instance = storage->value(m_agent);
+  const void* instance = storage->value(m_agent);
   assert(instance != nullptr);
 
-  entt::meta_any component = entt::resolve(field.component).from_void(instance);
-  const entt::meta_any value = core::metaGet(component, field.field);
-  assert(value);
-
-  return field.read(value);
+  return field.read(instance);
 }
 
 std::int64_t RuntimeContext::step() const

@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "common/Random.h"
-#include "core/Reflection.h"
 #include "expr/RuntimeContext.h"
 #include "systems/DynamicParamsSystem.h"
 #include "systems/MetricsCollector.h"
@@ -36,8 +35,6 @@ void applyStaticBindings(abm::core::registry& registry, const abm::plan::Simulat
     auto* storage = registry.storage(binding.component);
     assert(storage != nullptr);
 
-    const entt::meta_type componentType = entt::resolve(binding.component);
-
     for(const abm::core::entity agent : agents)
     {
       const abm::expr::RuntimeContext context{registry, agent};
@@ -45,12 +42,9 @@ void applyStaticBindings(abm::core::registry& registry, const abm::plan::Simulat
 
       void* instance = storage->value(agent);
       assert(instance != nullptr);
-
-      entt::meta_any component = componentType.from_void(instance);
       assert(binding.write != nullptr);
-      const bool written = binding.write(component, binding.field, value);
-      assert(written);
-      static_cast<void>(written);
+
+      binding.write(instance, value);
     }
   }
 }

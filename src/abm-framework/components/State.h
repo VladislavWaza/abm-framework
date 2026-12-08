@@ -24,7 +24,9 @@ struct Traits<abm::components::State>
   {
     using namespace entt::literals;
 
-    entt::meta<abm::components::State>().data<&abm::components::State::adopted>("adopted"_hs);
+    auto factory = entt::meta<abm::components::State>();
+    registerField<abm::components::State, &abm::components::State::adopted>(factory, "adopted"_hs,
+                                                                            FieldAccess::Read);
   }
 }; // struct Traits<abm::components::State>
 
