@@ -105,13 +105,13 @@ struct Metric
 /// Разобранный конфиг прогона.
 struct SimulationConfig
 {
-  Node model;                         ///< Правило принятия решения.
-  std::optional<Node> network;        ///< Структура взаимодействия.
-  AgentsConfig agents;                ///< Популяция.
-  TimeConfig time;                    ///< Горизонт моделирования.
-  std::int64_t seed{};                ///< Сид генератора случайных чисел.
-  OutputConfig output;                ///< Куда писать результат.
-  std::vector<Metric> metrics;        ///< Метрики вывода.
+  Node model;                          ///< Правило принятия решения.
+  std::optional<Node> network;         ///< Структура взаимодействия.
+  AgentsConfig agents;                 ///< Популяция.
+  TimeConfig time;                     ///< Горизонт моделирования.
+  std::map<std::string, Value> random; ///< Мастер-сид и сиды потоков по именам.
+  OutputConfig output;                 ///< Куда писать результат.
+  std::vector<Metric> metrics;         ///< Метрики вывода.
 }; // struct SimulationConfig
 
 /// Итог разбора конфига.

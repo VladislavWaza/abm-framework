@@ -48,7 +48,7 @@ void BassSystem::run(abm::core::registry& registry)
   if(!share)
     return;
 
-  abm::common::Random& random = abm::common::randomOf(registry);
+  abm::common::Random& random = abm::common::randomOf(registry, abm::common::RandomStream::Behaviour);
 
   auto agents = registry.view<abm::components::State, abm::components::BassParams>();
   agents.use<abm::components::State>();

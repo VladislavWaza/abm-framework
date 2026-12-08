@@ -9,6 +9,7 @@
 #include <entt/entt.hpp>
 
 #include "common/Log.h"
+#include "common/Random.h"
 #include "core/Descriptors.h"
 #include "core/Reflection.h"
 #include "expr/Expression.h"
@@ -43,7 +44,8 @@ struct SimulationPlan
 {
   std::int64_t agentCount{};                              ///< Число агентов.
   std::int64_t steps{};                                   ///< Число шагов.
-  std::uint64_t seed{};                                   ///< Сид генератора случайных чисел.
+  std::uint64_t seed{};                                   ///< Мастер-сид прогона.
+  abm::common::StreamSeedOverrides streamSeeds;           ///< Сиды потоков, заданные явно.
   std::vector<abm::core::ComponentDescriptor> components; ///< Компоненты к вставке.
   std::vector<abm::core::SystemDescriptor> systems;       ///< Системы в порядке выполнения.
   std::vector<entt::id_type> buffered;                    ///< Компоненты с двойным буфером.

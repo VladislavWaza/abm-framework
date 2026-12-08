@@ -63,7 +63,7 @@ TEST(BassSystem, DoesNotAdoptWhenProbabilityIsZero)
   for(int index = 0; index < 10; ++index)
     addAgent(world, false, 0.0, 1.0);
 
-  abm::common::seedRandom(world, 42);
+  abm::common::seedRandomStreams(world, 42);
 
   abm::systems::BassSystem system;
   system.run(world);
@@ -79,7 +79,7 @@ TEST(BassSystem, AdoptsEverybodyWhenProbabilityIsOne)
   for(int index = 0; index < 10; ++index)
     addAgent(world, false, 1.0, 0.0);
 
-  abm::common::seedRandom(world, 42);
+  abm::common::seedRandomStreams(world, 42);
 
   abm::systems::BassSystem system;
   system.run(world);
@@ -97,7 +97,7 @@ TEST(BassSystem, UsesGlobalAdoptedShare)
   for(int index = 0; index < 3; ++index)
     addAgent(world, false, 0.75, 1.0);
 
-  abm::common::seedRandom(world, 42);
+  abm::common::seedRandomStreams(world, 42);
 
   abm::systems::BassSystem system;
   system.run(world);
@@ -117,8 +117,8 @@ TEST(BassSystem, ProducesSameSeriesForSameSeed)
     addAgent(second, index == 0, 0.1, 0.4);
   }
 
-  abm::common::seedRandom(first, 7);
-  abm::common::seedRandom(second, 7);
+  abm::common::seedRandomStreams(first, 7);
+  abm::common::seedRandomStreams(second, 7);
 
   EXPECT_EQ(runSteps(first, 10), runSteps(second, 10));
 }
@@ -131,7 +131,7 @@ TEST(BassSystem, KeepsAdoptedAgents)
   for(int index = 0; index < 10; ++index)
     addAgent(world, true, 1.0, 1.0);
 
-  abm::common::seedRandom(world, 42);
+  abm::common::seedRandomStreams(world, 42);
 
   abm::systems::BassSystem system;
   system.run(world);

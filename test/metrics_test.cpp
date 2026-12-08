@@ -26,7 +26,7 @@ abm::config::SimulationConfig bassMetricsConfig()
   config.model.params["q"] = 0.0;
   config.agents.count = 3;
   config.time.steps = 2;
-  config.seed = 7;
+  config.random["master_seed"] = std::int64_t{7};
   config.output.format = "csv";
   config.output.path = "out.csv";
   config.metrics.push_back(abm::config::Metric{

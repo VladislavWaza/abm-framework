@@ -79,7 +79,7 @@ void insertSystem(std::vector<std::unique_ptr<abm::core::System>>& systems,
 Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
 {
   abm::core::registry registry;
-  abm::common::seedRandom(registry, plan.seed);
+  abm::common::seedRandomStreams(registry, plan.seed, plan.streamSeeds);
   registry.ctx().emplace<abm::systems::MetricsCollector>();
 
   // TODO(ABM_21): применить группы из плана в построении симуляции

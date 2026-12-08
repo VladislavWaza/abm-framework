@@ -46,7 +46,7 @@ constexpr std::string_view MODEL_BLOCK = "model";
 constexpr std::string_view AGENTS_BLOCK = "agents";
 constexpr std::string_view NETWORK_BLOCK = "network";
 constexpr std::string_view TIME_BLOCK = "time";
-constexpr std::string_view SEED_KEY = "seed";
+constexpr std::string_view RANDOM_BLOCK = "random";
 constexpr std::string_view OUTPUT_BLOCK = "output";
 constexpr std::string_view METRICS_BLOCK = "metrics";
 
@@ -208,7 +208,7 @@ std::vector<FieldDescriptor> getConfigDescriptor()
     FieldDescriptor{.name = AGENTS_BLOCK, .required = true, .node = MappingDescriptor{.fields = AGENT_FIELDS}},
     FieldDescriptor{.name = NETWORK_BLOCK, .node = MappingDescriptor{.fields = NODE_FIELDS}},
     FieldDescriptor{.name = TIME_BLOCK, .required = true, .node = MappingDescriptor{.fields = TIME_FIELDS}},
-    FieldDescriptor{.name = SEED_KEY, .node = ScalarDescriptor{Value::Type::Integer}},
+    FieldDescriptor{.name = RANDOM_BLOCK, .node = ScalarDescriptor{Value::Type::Map}},
     FieldDescriptor{.name = OUTPUT_BLOCK, .required = true, .node = MappingDescriptor{.fields = OUTPUT_FIELDS}},
     FieldDescriptor{.name = METRICS_BLOCK, .node = SequenceDescriptor{.element = METRIC_FIELDS}},
   };
@@ -442,8 +442,8 @@ SimulationConfig ConfigLoader::bindConfig(const std::map<std::string, Value>& ro
 
   config.time.steps = getRequiredValue(getRequiredValue(root, TIME_BLOCK).asMap(), STEPS_KEY).asInteger();
 
-  if(const Value& seed = getOptionalValue(root, SEED_KEY); seed.type() != Value::Type::Null)
-    config.seed = seed.asInteger();
+  if(const Value& random = getOptionalValue(root, RANDOM_BLOCK); random.type() != Value::Type::Null)
+    config.random = random.asMap();
 
   const auto& output = getRequiredValue(root, OUTPUT_BLOCK).asMap();
   config.output.format = getRequiredValue(output, FORMAT_KEY).asText();

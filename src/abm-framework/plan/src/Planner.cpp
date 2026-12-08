@@ -381,6 +381,46 @@ Planner::resolveMetric(const abm::config::Metric& metric,
   return MetricBinding{*match, metric.name, metric.type, *aggregationDescriptor};
 }
 
+void Planner::applyRandomToPlan(const std::map<std::string, abm::config::Value>& random, SimulationPlan& plan)
+{
+  constexpr std::string_view MASTER_SEED_KEY = "master_seed";
+
+  for(const auto& [name, value] : random)
+  {
+    const std::string label = "random." + name;
+
+    if(value.type() != abm::config::Value::Type::Integer)
+    {
+      addError(label, "ожидается целое");
+      continue;
+    }
+
+    const std::int64_t seed = value.asInteger();
+
+    if(seed < 0)
+    {
+      addError(label, "сид должен быть неотрицательным");
+      continue;
+    }
+
+    if(name == MASTER_SEED_KEY)
+    {
+      plan.seed = static_cast<std::uint64_t>(seed);
+      continue;
+    }
+
+    const std::optional<abm::common::RandomStream> stream = abm::common::parseRandomStream(name);
+
+    if(!stream)
+    {
+      addError(label, "неизвестный поток");
+      continue;
+    }
+
+    plan.streamSeeds[static_cast<std::size_t>(*stream)] = static_cast<std::uint64_t>(seed);
+  }
+}
+
 void Planner::applyAgentsToPlan(const abm::config::AgentsConfig& agents, SimulationPlan& plan)
 {
   if(agents.groups.empty())
@@ -450,8 +490,8 @@ PlanResult Planner::build(const abm::config::SimulationConfig& config,
 
   SimulationPlan plan;
   plan.steps = config.time.steps;
-  plan.seed = static_cast<std::uint64_t>(config.seed);
 
+  applyRandomToPlan(config.random, plan);
   applyAgentsToPlan(config.agents, plan);
 
   // TODO(ABM_18): разрешить network.type в NetworkDescriptor и сохранить в SimulationPlan

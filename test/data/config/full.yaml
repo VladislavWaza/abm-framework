@@ -11,7 +11,8 @@ agents:
 time:
   steps: 200
 
-seed: 42
+random:
+  master_seed: 42
 
 output:
   format: csv

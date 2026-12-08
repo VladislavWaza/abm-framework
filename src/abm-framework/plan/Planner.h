@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -125,6 +126,11 @@ private:
   /// @param agents Описание агентов из конфига.
   /// @param plan[out] План, в который записывается число агентов.
   void applyAgentsToPlan(const abm::config::AgentsConfig& agents, SimulationPlan& plan);
+
+  /// Проверить и перенести мастер-сид и сиды потоков в план.
+  /// @param random Блок `random`: мастер-сид и сиды потоков по именам.
+  /// @param plan[out] План, в который записываются сиды.
+  void applyRandomToPlan(const std::map<std::string, abm::config::Value>& random, SimulationPlan& plan);
 
   /// Дополнить план составом модели и её биндингами.
   /// @param config Разобранный конфиг — источник параметров и метрик.

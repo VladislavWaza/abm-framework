@@ -31,7 +31,7 @@ abm::config::SimulationConfig bassConfig()
   config.model.params["q"] = 0.0;
   config.agents.count = 3;
   config.time.steps = 2;
-  config.seed = 7;
+  config.random["master_seed"] = std::int64_t{7};
   config.output.format = "csv";
   config.output.path = "out.csv";
   return config;
@@ -89,7 +89,7 @@ TEST(SimulationBuilder, BuildsAgentsAndAppliesBindings)
   config.model.params["q"] = 0.5;
   config.agents.count = 4;
   config.time.steps = 3;
-  config.seed = 42;
+  config.random["master_seed"] = std::int64_t{42};
 
   abm::plan::Planner planner;
   const abm::plan::PlanResult result = planner.build(config, descriptors);
@@ -102,7 +102,7 @@ TEST(SimulationBuilder, BuildsAgentsAndAppliesBindings)
 
   EXPECT_EQ(4u, agentCount(world));
   EXPECT_EQ(0u, adoptedCount(world));
-  EXPECT_EQ(std::uint64_t{42}, abm::common::randomOf(world).seed());
+  EXPECT_EQ(std::uint64_t{42}, abm::common::randomStreamsOf(world).seed());
   EXPECT_EQ(std::int64_t{3}, simulation.steps());
   EXPECT_EQ(1u, simulation.systems().size());
 

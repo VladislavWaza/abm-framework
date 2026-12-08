@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -279,17 +280,55 @@ TEST_F(PlanTest, BuildsPlanForBassDescriptor)
   EXPECT_TRUE(plan.metrics.empty());
 }
 
-// сид из конфига переносится в план.
-TEST_F(PlanTest, CopiesSeedFromConfigToPlan)
+// мастер-сид переносится в план, сиды потоков — по именам.
+TEST_F(PlanTest, AppliesRandomSeeds)
 {
   abm::config::SimulationConfig config = configFor("bass");
-  config.seed = 42;
+  config.random["master_seed"] = std::int64_t{42};
+  config.random["topology"] = std::int64_t{1001};
+  config.random["dynamic_parameters"] = std::int64_t{7};
 
   const abm::plan::PlanResult result = build(config);
 
   ASSERT_FALSE(result.hasErrors());
   ASSERT_TRUE(result.plan.has_value());
   EXPECT_EQ(std::uint64_t{42}, result.plan->seed);
+
+  const abm::common::StreamSeedOverrides& seeds = result.plan->streamSeeds;
+  ASSERT_TRUE(seeds[static_cast<std::size_t>(abm::common::RandomStream::Topology)].has_value());
+  EXPECT_EQ(std::uint64_t{1001},
+            *seeds[static_cast<std::size_t>(abm::common::RandomStream::Topology)]);
+  EXPECT_EQ(std::uint64_t{7},
+            *seeds[static_cast<std::size_t>(abm::common::RandomStream::DynamicParameters)]);
+  EXPECT_FALSE(seeds[static_cast<std::size_t>(abm::common::RandomStream::Behaviour)].has_value());
+}
+
+// ошибки блока random: неизвестный поток, нецелое и отрицательное значение.
+TEST_F(PlanTest, RejectsBadRandomBlock)
+{
+  abm::config::SimulationConfig unknown = configFor("bass");
+  unknown.random["weather"] = std::int64_t{1};
+
+  const abm::plan::PlanResult unknownResult = build(unknown);
+
+  EXPECT_FALSE(unknownResult.plan.has_value());
+  EXPECT_TRUE(hasError(unknownResult, "random.weather"));
+
+  abm::config::SimulationConfig fractional = configFor("bass");
+  fractional.random["master_seed"] = 1.5;
+
+  const abm::plan::PlanResult fractionalResult = build(fractional);
+
+  EXPECT_FALSE(fractionalResult.plan.has_value());
+  EXPECT_TRUE(hasError(fractionalResult, "random.master_seed"));
+
+  abm::config::SimulationConfig negative = configFor("bass");
+  negative.random["behaviour"] = std::int64_t{-1};
+
+  const abm::plan::PlanResult negativeResult = build(negative);
+
+  EXPECT_FALSE(negativeResult.plan.has_value());
+  EXPECT_TRUE(hasError(negativeResult, "random.behaviour"));
 }
 
 // системы плана упорядочены по фазе, внутри фазы — по приоритету.

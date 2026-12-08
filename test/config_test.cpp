@@ -71,7 +71,7 @@ output:
   EXPECT_DOUBLE_EQ(0.38, config.model.params.at("q").asReal());
   EXPECT_EQ(std::int64_t{1000}, config.agents.count);
   EXPECT_EQ(std::int64_t{100}, config.time.steps);
-  EXPECT_EQ(std::int64_t{0}, config.seed);
+  EXPECT_TRUE(config.random.empty());
   EXPECT_EQ("csv", config.output.format);
   EXPECT_EQ("out/bass.csv", config.output.path);
   EXPECT_TRUE(config.metrics.empty());
@@ -276,6 +276,34 @@ output: {format: csv, path: out/bass.csv}
   EXPECT_EQ(abm::config::Value::Type::Text, params.at("nested").asMap().at("field").type());
 }
 
+// блок random читается как словарь: имена потоков и значения проверяет план.
+TEST(Config, LoadsRandomBlock)
+{
+  const abm::config::LoadResult loaded = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+time: {steps: 1}
+random: {master_seed: 42, topology: 1001, bogus: "x"}
+output: {format: csv, path: out/bass.csv}
+)");
+
+  ASSERT_TRUE(loaded.config.has_value());
+  ASSERT_EQ(3u, loaded.config->random.size());
+  EXPECT_EQ(std::int64_t{42}, loaded.config->random.at("master_seed").asInteger());
+  EXPECT_EQ(std::int64_t{1001}, loaded.config->random.at("topology").asInteger());
+  EXPECT_EQ("x", loaded.config->random.at("bogus").asText());
+
+  const abm::config::LoadResult broken = loadText(R"(
+model: {type: bass}
+agents: {count: 1}
+time: {steps: 1}
+random: [42]
+output: {format: csv, path: out/bass.csv}
+)");
+
+  EXPECT_TRUE(hasMessage(broken, "random"));
+}
+
 // неизвестный ключ — ошибка с путём по конфигу: блок, группа, узел.
 TEST(Config, RejectsUnknownKeys)
 {
@@ -314,7 +342,7 @@ output: {format: csv, path: out/bass.csv}
 // каждый обязательный блок сообщается отдельно.
 TEST(Config, RequiresMandatoryBlocks)
 {
-  const abm::config::LoadResult result = loadText("seed: 7\n");
+  const abm::config::LoadResult result = loadText("random: {master_seed: 7}\n");
 
   EXPECT_FALSE(result.config.has_value());
   EXPECT_TRUE(hasMessage(result, "model"));
@@ -329,13 +357,11 @@ TEST(Config, RejectsNonIntegerValues)
 model: {type: bass}
 agents: {count: "много"}
 time: {steps: 1.5}
-seed: 1.5
 output: {format: csv, path: out/bass.csv}
 )");
 
   EXPECT_TRUE(hasMessage(result, "agents.count"));
   EXPECT_TRUE(hasMessage(result, "time.steps"));
-  EXPECT_TRUE(hasMessage(result, "seed"));
 }
 
 // блок output требует и format, и path.
@@ -454,7 +480,8 @@ TEST(Config, LoadsFullFixture)
   EXPECT_EQ("bass", result.config->model.type);
   EXPECT_EQ(std::int64_t{10000}, result.config->agents.count);
   EXPECT_EQ(std::int64_t{200}, result.config->time.steps);
-  EXPECT_EQ(std::int64_t{42}, result.config->seed);
+  ASSERT_TRUE(result.config->random.contains("master_seed"));
+  EXPECT_EQ(std::int64_t{42}, result.config->random.at("master_seed").asInteger());
   EXPECT_EQ("out/bass.csv", result.config->output.path);
   ASSERT_EQ(2u, result.config->metrics.size());
   EXPECT_EQ("adopted", result.config->metrics[0].name);

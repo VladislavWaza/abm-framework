@@ -1,7 +1,11 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
+#include <string_view>
 
 #include "core/entity.h"
 
@@ -34,19 +38,89 @@ private:
   std::mt19937_64 m_engine; ///< Детерминированный генератор.
 }; // class Random
 
-/// Поместить источник случайных чисел в контекст реестра с сидом прогона.
-/// @param reg Реестр симуляции.
-/// @param seed Сид прогона.
-/// @return Источник, хранящийся в контексте.
-Random& seedRandom(abm::core::registry& reg, std::uint64_t seed);
+/// Назначение случайности прогона: независимый поток.
+enum class RandomStream
+{
+  Topology,          ///< Структура сети при построении.
+  StaticParameters,  ///< Значения агентов при создании.
+  DynamicParameters, ///< Значения динамических параметров на шаге.
+  Behaviour          ///< Исходы систем модели на шаге.
+}; // enum class RandomStream
 
-/// Получить источник случайных чисел прогона из контекста.
-/// @param reg Реестр симуляции.
-/// @return Источник из контекста.
-Random& randomOf(abm::core::registry& reg);
+/// Число потоков.
+/// @note Последний элемент перечисления — маркер размера: значения идут подряд.
+inline constexpr std::size_t RANDOM_STREAM_COUNT = static_cast<std::size_t>(RandomStream::Behaviour) + 1;
 
-/// Получить источник случайных чисел прогона из контекста.
-/// @copydetails randomOf
-const Random& randomOf(const abm::core::registry& reg);
+/// Имя потока для конфига и диагностики.
+/// @param stream Поток.
+/// @return Имя потока строчными буквами.
+[[nodiscard]] std::string_view streamName(RandomStream stream);
+
+/// Поток по имени из конфига.
+/// @param name Имя потока.
+/// @return Поток или nullopt для неизвестного имени.
+[[nodiscard]] std::optional<RandomStream> parseRandomStream(std::string_view name);
+
+/// Сид потока, выведенный из мастер-сида.
+/// @param seed Мастер-сид прогона.
+/// @param stream Поток.
+/// @return Сид потока.
+/// @note Стабильная функция: зависит только от имени потока и мастер-сида, не от
+/// платформы, версии стандартной библиотеки и порядка объявления потоков.
+[[nodiscard]] std::uint64_t deriveSeed(std::uint64_t seed, RandomStream stream);
+
+/// Переопределения сидов по потокам; пустое значение — вывести из мастер-сида.
+using StreamSeedOverrides = std::array<std::optional<std::uint64_t>, RANDOM_STREAM_COUNT>;
+
+/// Набор независимых потоков случайности прогона.
+class RandomStreams
+{
+public:
+  /// Создать потоки: переопределённые берут свой сид, остальные — выведенный из мастер-сида.
+  /// @param seed Мастер-сид прогона.
+  /// @param overrides Сиды отдельных потоков; пустые элементы означают вывод из мастер-сида.
+  explicit RandomStreams(std::uint64_t seed, const StreamSeedOverrides& overrides = {});
+
+  /// Поток по назначению.
+  /// @param stream Поток.
+  /// @return Источник случайных чисел потока.
+  Random& operator[](RandomStream stream);
+
+  /// Поток по назначению.
+  /// @param stream Поток.
+  /// @return Источник случайных чисел потока.
+  const Random& operator[](RandomStream stream) const;
+
+  /// Мастер-сид прогона.
+  /// @return Сид, из которого выведены потоки.
+  [[nodiscard]] std::uint64_t seed() const;
+
+private:
+  std::uint64_t m_seed;                              ///< Мастер-сид прогона.
+  std::array<Random, RANDOM_STREAM_COUNT> m_streams; ///< Потоки в порядке RandomStream.
+}; // class RandomStreams
+
+/// Поместить потоки случайности в контекст реестра.
+/// @param reg Реестр симуляции.
+/// @param seed Мастер-сид прогона.
+/// @param overrides Сиды отдельных потоков.
+/// @return Набор потоков, хранящийся в контексте.
+RandomStreams& seedRandomStreams(abm::core::registry& reg, std::uint64_t seed,
+                                 const StreamSeedOverrides& overrides = {});
+
+/// Получить набор потоков случайности из контекста.
+/// @param reg Реестр симуляции.
+/// @return Набор потоков из контекста.
+RandomStreams& randomStreamsOf(abm::core::registry& reg);
+
+/// Получить набор потоков случайности из контекста.
+/// @copydetails randomStreamsOf
+const RandomStreams& randomStreamsOf(const abm::core::registry& reg);
+
+/// Получить поток случайности по назначению.
+/// @param reg Реестр симуляции.
+/// @param stream Поток.
+/// @return Источник случайных чисел потока.
+Random& randomOf(abm::core::registry& reg, RandomStream stream);
 
 } // namespace abm::common
