@@ -1,11 +1,12 @@
 #include "expr/RuntimeContext.h"
 
 #include <cassert>
+#include <memory>
 
 #include "common/Random.h"
 #include "core/Reflection.h"
 #include "core/Step.h"
-#include "expr/AggregateCache.h"
+#include "expr/AggregationService.h"
 
 namespace abm::expr
 {
@@ -39,7 +40,8 @@ core::Value RuntimeContext::aggregate(const core::AggregationDescriptor& descrip
                                       const core::FieldReference& field,
                                       const entt::meta_type& fieldType) const
 {
-  return m_registry.ctx().get<AggregateCache>().aggregate(m_registry, descriptor, field, fieldType);
+  return m_registry.ctx().get<std::shared_ptr<AggregationService>>()->aggregate(m_registry, descriptor, field,
+                                                                                 fieldType);
 }
 
 common::Random* RuntimeContext::rng()

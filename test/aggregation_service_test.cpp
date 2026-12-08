@@ -7,7 +7,7 @@
 #include "core/DescriptorRegistry.h"
 #include "core/Reflection.h"
 #include "core/Step.h"
-#include "expr/AggregateCache.h"
+#include "expr/AggregationService.h"
 #include "main/RegisterAll.h"
 
 namespace
@@ -48,7 +48,7 @@ void fillWorld(abm::core::registry& world)
 } // namespace
 
 // агрегат — снимок на момент первого обращения в шаге: изменения поля до следующего шага не видны.
-TEST(AggregateCache, MemoizesWithinStep)
+TEST(AggregationService, MemoizesWithinStep)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -60,22 +60,22 @@ TEST(AggregateCache, MemoizesWithinStep)
   const abm::core::AggregationDescriptor* mean = descriptors.getAggregationDescriptor("mean");
   ASSERT_NE(nullptr, mean);
 
-  abm::expr::AggregateCache cache;
+  abm::expr::AggregationService service;
 
-  EXPECT_DOUBLE_EQ(1.0, std::get<double>(cache.aggregate(world, *mean, parameterField(), parameterType())));
+  EXPECT_DOUBLE_EQ(1.0, std::get<double>(service.aggregate(world, *mean, parameterField(), parameterType())));
 
   for(const abm::core::entity agent : world.view<abm::components::BassParams>())
     world.get<abm::components::BassParams>(agent).p = 7.0;
 
-  EXPECT_DOUBLE_EQ(1.0, std::get<double>(cache.aggregate(world, *mean, parameterField(), parameterType())));
+  EXPECT_DOUBLE_EQ(1.0, std::get<double>(service.aggregate(world, *mean, parameterField(), parameterType())));
 
   world.ctx().get<abm::core::Step>().value = 1;
 
-  EXPECT_DOUBLE_EQ(7.0, std::get<double>(cache.aggregate(world, *mean, parameterField(), parameterType())));
+  EXPECT_DOUBLE_EQ(7.0, std::get<double>(service.aggregate(world, *mean, parameterField(), parameterType())));
 }
 
 // разные агрегаты по одному полю кэшируются раздельно.
-TEST(AggregateCache, KeepsAggregatesApart)
+TEST(AggregationService, KeepsAggregatesApart)
 {
   abm::core::DescriptorRegistry descriptors;
   abm::registerAll(descriptors);
@@ -90,8 +90,33 @@ TEST(AggregateCache, KeepsAggregatesApart)
   ASSERT_NE(nullptr, mean);
   ASSERT_NE(nullptr, sum);
 
-  abm::expr::AggregateCache cache;
+  abm::expr::AggregationService service;
 
-  EXPECT_DOUBLE_EQ(1.0, std::get<double>(cache.aggregate(world, *mean, parameterField(), parameterType())));
-  EXPECT_DOUBLE_EQ(3.0, std::get<double>(cache.aggregate(world, *sum, parameterField(), parameterType())));
+  EXPECT_DOUBLE_EQ(1.0, std::get<double>(service.aggregate(world, *mean, parameterField(), parameterType())));
+  EXPECT_DOUBLE_EQ(3.0, std::get<double>(service.aggregate(world, *sum, parameterField(), parameterType())));
+}
+
+// invalidate пересчитывает значение в том же шаге (граница фазы).
+TEST(AggregationService, InvalidateRecomputesWithinStep)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::core::registry world;
+  world.ctx().emplace<abm::core::Step>(abm::core::Step{0});
+  fillWorld(world);
+
+  const abm::core::AggregationDescriptor* mean = descriptors.getAggregationDescriptor("mean");
+  ASSERT_NE(nullptr, mean);
+
+  abm::expr::AggregationService service;
+
+  EXPECT_DOUBLE_EQ(1.0, std::get<double>(service.aggregate(world, *mean, parameterField(), parameterType())));
+
+  for(const abm::core::entity agent : world.view<abm::components::BassParams>())
+    world.get<abm::components::BassParams>(agent).p = 7.0;
+
+  service.invalidate();
+
+  EXPECT_DOUBLE_EQ(7.0, std::get<double>(service.aggregate(world, *mean, parameterField(), parameterType())));
 }

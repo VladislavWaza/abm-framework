@@ -20,9 +20,9 @@ add_executable(core_value_test core_value_test.cpp)
 
 target_link_libraries(core_value_test PRIVATE abm-framework GTest::gtest_main)
 
-add_executable(aggregate_cache_test aggregate_cache_test.cpp)
+add_executable(aggregation_service_test aggregation_service_test.cpp)
 
-target_link_libraries(aggregate_cache_test PRIVATE abm-framework GTest::gtest_main)
+target_link_libraries(aggregation_service_test PRIVATE abm-framework GTest::gtest_main)
 
 add_executable(registry_test registry_test.cpp)
 
@@ -74,7 +74,7 @@ gtest_discover_tests(config_test)
 gtest_discover_tests(plan_test)
 gtest_discover_tests(value_test)
 gtest_discover_tests(core_value_test)
-gtest_discover_tests(aggregate_cache_test)
+gtest_discover_tests(aggregation_service_test)
 gtest_discover_tests(registry_test)
 gtest_discover_tests(builtin_expressions_test)
 gtest_discover_tests(aggregation_test)
