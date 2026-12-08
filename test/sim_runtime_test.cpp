@@ -1,8 +1,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -18,6 +21,7 @@
 #include "sim/Runner.h"
 #include "sim/Simulation.h"
 #include "sim/SimulationBuilder.h"
+#include "systems/MetricsCollector.h"
 
 namespace
 {
@@ -74,6 +78,55 @@ std::size_t adoptedCount(abm::core::registry& world)
     });
 
   return count;
+}
+
+/// Итог прогона: значение p после последнего шага и ряд принявших по шагам.
+struct RunOutcome
+{
+  double p{};                            ///< Значение динамического параметра после прогона.
+  std::vector<std::int64_t> adopted;     ///< Число принявших на каждом шаге.
+}; // struct RunOutcome
+
+/// Прогнать Басса с тем же мастер-сидом, но своим сидом поведения.
+/// @param behaviourSeed Абсолютный сид потока поведения.
+/// @return Итог прогона или nullopt, если план не собрался.
+std::optional<RunOutcome> runWithBehaviourSeed(const std::int64_t behaviourSeed)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["p"] = dynamicParam("0.3 + 0.001 * step");
+  config.model.params["q"] = 0.0;
+  config.agents.count = 200;
+  config.time.steps = 5;
+  config.random["behaviour"] = behaviourSeed;
+  config.metrics.push_back(abm::config::Metric{.name = "adopted", .type = "count", .param = "adopted"});
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  if(result.hasErrors() || !result.plan)
+    return std::nullopt;
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  RunOutcome outcome;
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [&](const abm::components::BassParams& params)
+    {
+      outcome.p = params.p;
+    });
+
+  const auto& records = simulation.registry().ctx().get<abm::systems::MetricsCollector>().records();
+
+  for(const abm::systems::MetricRecord& record : records)
+    outcome.adopted.push_back(std::get<std::int64_t>(record.value));
+
+  return outcome;
 }
 
 } // namespace
@@ -190,4 +243,21 @@ TEST(SimulationRunner, UpdatesDynamicParametersFromSnapshot)
       EXPECT_DOUBLE_EQ(0.5, params.p);
       EXPECT_DOUBLE_EQ(1.0, params.q);
     });
+}
+
+// смена сида поведения меняет исходы модели, но не значения динамических параметров.
+TEST(SimulationRunner, KeepsDynamicParametersWhenBehaviourSeedChanges)
+{
+  const std::optional<RunOutcome> first = runWithBehaviourSeed(1);
+  const std::optional<RunOutcome> second = runWithBehaviourSeed(2);
+
+  ASSERT_TRUE(first.has_value());
+  ASSERT_TRUE(second.has_value());
+
+  EXPECT_DOUBLE_EQ(0.304, first->p);
+  EXPECT_DOUBLE_EQ(first->p, second->p);
+
+  ASSERT_EQ(5u, first->adopted.size());
+  ASSERT_EQ(5u, second->adopted.size());
+  EXPECT_NE(first->adopted, second->adopted);
 }
