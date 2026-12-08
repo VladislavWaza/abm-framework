@@ -17,6 +17,7 @@
 #include "core/Phase.h"
 #include "core/Reflection.h"
 #include "core/System.h"
+#include "expr/BuiltinExpressions.h"
 #include "plan/Planner.h"
 #include "plan/SimulationPlan.h"
 
@@ -168,12 +169,16 @@ bool hasWarning(const abm::plan::PlanResult& result, const std::string& label)
   return false;
 }
 
-/// Собрать спецификацию параметра из выражения и режима.
-abm::config::Value paramSpec(std::string expression, std::string mode)
+/// Спецификация параметра с необязательным начальным значением.
+abm::config::Value paramSpec(std::string expression, std::string mode,
+                             std::optional<abm::config::Value> initial = std::nullopt)
 {
   std::map<std::string, abm::config::Value> spec;
   spec["value"] = abm::config::Value{std::move(expression)};
   spec["mode"] = abm::config::Value{std::move(mode)};
+
+  if(initial)
+    spec["initial"] = std::move(*initial);
 
   return abm::config::Value{std::move(spec)};
 }
@@ -192,8 +197,8 @@ const abm::plan::Binding* bindingFor(const abm::plan::SimulationPlan& plan, cons
   return nullptr;
 }
 
-/// Вычислить значение static-биндинга в тестовом контексте.
-abm::core::Value bindingValue(const abm::plan::Binding& binding)
+/// Вычислить выражение в тестовом контексте.
+abm::core::Value expressionValue(const std::shared_ptr<const abm::expr::Expression>& expression)
 {
   struct Context final : abm::expr::EvalContext
   {
@@ -220,7 +225,13 @@ abm::core::Value bindingValue(const abm::plan::Binding& binding)
   }; // struct Context
 
   Context context;
-  return binding.expression->evaluate(context);
+  return expression->evaluate(context);
+}
+
+/// Вычислить значение static-биндинга в тестовом контексте.
+abm::core::Value bindingValue(const abm::plan::Binding& binding)
+{
+  return expressionValue(binding.expression);
 }
 
 /// Найти метрик-биндинг по имени колонки.
@@ -244,6 +255,7 @@ protected:
     m_descriptors.registerModelDescriptor("bass", bassDescriptor());
     m_descriptors.registerModelDescriptor("probe", probeDescriptor());
     abm::core::registerBuiltinAggregations(m_descriptors);
+    abm::expr::registerBuiltinExpressions(m_descriptors);
   }
 
   abm::plan::PlanResult build(const abm::config::SimulationConfig& config)
@@ -794,3 +806,69 @@ TEST_F(PlanTest, RejectsBadParamSpecification)
 }
 
 } // namespace
+
+// initial допустим у dynamic и компилируется как статическое значение.
+TEST_F(PlanTest, AcceptsInitialForDynamic)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["q"] = paramSpec("q + 0.1", "dynamic", abm::config::Value{0.5});
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "q");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_EQ(abm::plan::BindingMode::Dynamic, binding->mode);
+  ASSERT_NE(nullptr, binding->initial);
+  EXPECT_DOUBLE_EQ(0.5, std::get<double>(expressionValue(binding->initial)));
+}
+
+// initial может быть распределением.
+TEST_F(PlanTest, AcceptsDistributionAsInitial)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["q"] =
+    paramSpec("q + 0.1", "dynamic", abm::config::Value{std::string{"normal(0.5, 0.0)"}});
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors()) << (result.messages.empty() ? std::string{} : result.messages.front().text);
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "q");
+  ASSERT_NE(nullptr, binding);
+  ASSERT_NE(nullptr, binding->initial);
+  EXPECT_TRUE(binding->initial->usesCalls());
+}
+
+// ошибки initial: у static, с полем и со step.
+TEST_F(PlanTest, RejectsBadInitial)
+{
+  abm::config::SimulationConfig staticConfig = configFor("bass");
+  staticConfig.model.params["p"] = paramSpec("0.03", "static", abm::config::Value{0.5});
+
+  const abm::plan::PlanResult staticResult = build(staticConfig);
+
+  EXPECT_FALSE(staticResult.plan.has_value());
+  EXPECT_TRUE(hasError(staticResult, "параметр \"p\".initial"));
+
+  abm::config::SimulationConfig fieldConfig = configFor("bass");
+  fieldConfig.model.params["q"] =
+    paramSpec("q + 0.1", "dynamic", abm::config::Value{std::string{"p + 1"}});
+
+  const abm::plan::PlanResult fieldResult = build(fieldConfig);
+
+  EXPECT_FALSE(fieldResult.plan.has_value());
+  EXPECT_TRUE(hasError(fieldResult, "параметр \"q\".initial"));
+
+  abm::config::SimulationConfig stepConfig = configFor("bass");
+  stepConfig.model.params["q"] =
+    paramSpec("q + 0.1", "dynamic", abm::config::Value{std::string{"step"}});
+
+  const abm::plan::PlanResult stepResult = build(stepConfig);
+
+  EXPECT_FALSE(stepResult.plan.has_value());
+  EXPECT_TRUE(hasError(stepResult, "параметр \"q\".initial"));
+}

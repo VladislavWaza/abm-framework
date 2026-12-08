@@ -186,16 +186,17 @@ std::optional<Planner::ParsedParam> Planner::parseParamSpec(const abm::config::V
                                                             const std::string_view label)
 {
   if(source.type() != abm::config::Value::Type::Map)
-    return ParsedParam{source, BindingMode::Static};
+    return ParsedParam{source, BindingMode::Static, std::nullopt};
 
   const auto& spec = source.asMap();
   const auto valueIt = spec.find("value");
   const auto modeIt = spec.find("mode");
+  const auto initialIt = spec.find("initial");
 
   for(const auto& field : spec)
   {
-    if(field.first != "value" && field.first != "mode")
-      addError(std::string{label} + '.' + field.first, "неизвестный ключ (ожидаются: value, mode)");
+    if(field.first != "value" && field.first != "mode" && field.first != "initial")
+      addError(std::string{label} + '.' + field.first, "неизвестный ключ (ожидаются: value, mode, initial)");
   }
 
   if(valueIt == spec.end())
@@ -223,7 +224,18 @@ std::optional<Planner::ParsedParam> Planner::parseParamSpec(const abm::config::V
     }
   }
 
-  return ParsedParam{valueIt->second, mode};
+  if(initialIt != spec.end() && mode != BindingMode::Dynamic)
+  {
+    addError(std::string{label} + ".initial", "initial допустим только для dynamic");
+    return std::nullopt;
+  }
+
+  ParsedParam parsed{valueIt->second, mode, std::nullopt};
+
+  if(initialIt != spec.end())
+    parsed.initial = initialIt->second;
+
+  return parsed;
 }
 
 std::optional<abm::core::FieldReference>
@@ -308,7 +320,68 @@ Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_ty
     expression = abm::expr::Expression::literal(converted);
   }
 
-  return Binding{field, expression, spec->mode};
+  std::shared_ptr<const abm::expr::Expression> initial;
+  const std::string initialLabel = std::string{label} + ".initial";
+
+  if(spec->initial)
+  {
+    if(spec->initial->type() == abm::config::Value::Type::Text)
+    {
+      const abm::expr::ParseResult parsed = abm::expr::ExpressionParser::parse(
+        spec->initial->asText(), [](const std::string_view) { return std::nullopt; });
+
+      if(!parsed.expression)
+      {
+        addError(initialLabel, parsed.error);
+        return std::nullopt;
+      }
+
+      const std::shared_ptr<const abm::expr::Expression::Node> root =
+        compileNode(parsed.expression->root(), descriptors, components, initialLabel);
+
+      if(!root)
+        return std::nullopt;
+
+      std::shared_ptr<const abm::expr::Expression> compiled = abm::expr::Expression::fromNode(root);
+
+      if(compiled->usesFields() || compiled->usesStep())
+      {
+        addError(initialLabel, "начальное значение не может использовать поля или step");
+        return std::nullopt;
+      }
+
+      if(!compiled->usesCalls())
+      {
+        abm::core::Value converted;
+
+        if(!convertToField(compiled->evaluate(), initialLabel, fieldType, converted))
+          return std::nullopt;
+
+        compiled = abm::expr::Expression::literal(converted);
+      }
+
+      initial = compiled;
+    }
+    else
+    {
+      const std::optional<abm::core::Value> scalar = coreValue(*spec->initial);
+
+      if(!scalar)
+      {
+        addError(initialLabel, "ожидается скаляр или строка-выражение");
+        return std::nullopt;
+      }
+
+      abm::core::Value converted;
+
+      if(!convertToField(*scalar, initialLabel, fieldType, converted))
+        return std::nullopt;
+
+      initial = abm::expr::Expression::literal(converted);
+    }
+  }
+
+  return Binding{field, expression, initial, spec->mode};
 }
 
 std::shared_ptr<const abm::expr::Expression::Node>

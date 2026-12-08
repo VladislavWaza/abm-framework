@@ -40,12 +40,15 @@ abm::config::SimulationConfig bassConfig()
   return config;
 }
 
-/// Собрать спецификацию dynamic-параметра.
-abm::config::Value dynamicParam(std::string expression)
+/// Спецификация dynamic-параметра с необязательным начальным значением.
+abm::config::Value dynamicParam(std::string expression, std::optional<abm::config::Value> initial = std::nullopt)
 {
   std::map<std::string, abm::config::Value> spec;
   spec["value"] = abm::config::Value{std::move(expression)};
   spec["mode"] = abm::config::Value{std::string{"dynamic"}};
+
+  if(initial)
+    spec["initial"] = std::move(*initial);
 
   return abm::config::Value{std::move(spec)};
 }
@@ -322,4 +325,64 @@ TEST(SimulationRunner, EvaluatesAggregatesInDynamicExpressions)
 
   ASSERT_EQ(2u, records.size());
   EXPECT_DOUBLE_EQ(std::get<double>(records.back().value), q);
+}
+
+// dynamic-параметр стартует с initial до первого шага.
+TEST(SimulationRunner, StartsDynamicFromInitialValue)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["q"] = dynamicParam("q + 0.1", abm::config::Value{0.5});
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  double q = 0.0;
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [&](const abm::components::BassParams& params)
+    {
+      q = params.q;
+    });
+
+  EXPECT_DOUBLE_EQ(0.7, q);
+}
+
+// без initial dynamic-параметр стартует с нуля компонента.
+TEST(SimulationRunner, StartsDynamicFromZeroWithoutInitial)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["q"] = dynamicParam("q + 0.1");
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  double q = 0.0;
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [&](const abm::components::BassParams& params)
+    {
+      q = params.q;
+    });
+
+  EXPECT_DOUBLE_EQ(0.2, q);
 }

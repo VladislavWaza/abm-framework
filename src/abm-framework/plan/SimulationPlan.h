@@ -28,6 +28,7 @@ enum class BindingMode
 struct Binding : abm::core::FieldReference
 {
   std::shared_ptr<const abm::expr::Expression> expression; ///< Выражение параметра.
+  std::shared_ptr<const abm::expr::Expression> initial;    ///< Начальное значение dynamic-поля; nullptr — поле не трогается.
   BindingMode mode{BindingMode::Static};                   ///< Режим вычисления.
 }; // struct Binding
 

@@ -99,8 +99,9 @@ private:
   /// Разобранная спецификация параметра.
   struct ParsedParam
   {
-    abm::config::Value value;           ///< Значение или выражение.
-    BindingMode mode{BindingMode::Static}; ///< Режим вычисления.
+    abm::config::Value value;                ///< Значение или выражение.
+    BindingMode mode{BindingMode::Static};   ///< Режим вычисления.
+    std::optional<abm::config::Value> initial; ///< Начальное значение dynamic-параметра.
   }; // struct ParsedParam
 
   /// Разобрать `{value, mode}` или скалярное значение параметра.

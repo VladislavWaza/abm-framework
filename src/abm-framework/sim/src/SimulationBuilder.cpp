@@ -51,6 +51,36 @@ void applyStaticBindings(abm::core::registry& registry, const abm::plan::Simulat
   }
 }
 
+/// Применить начальные значения dynamic-биндингов до первого шага.
+/// @param registry Реестр мира.
+/// @param plan План с биндингами.
+/// @param agents Агенты, созданные по плану.
+void applyInitialBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
+                          const std::vector<abm::core::entity>& agents)
+{
+  for(const abm::plan::Binding& binding : plan.bindings)
+  {
+    if(binding.mode != abm::plan::BindingMode::Dynamic || binding.initial == nullptr)
+      continue;
+
+    auto* storage = registry.storage(binding.component);
+    assert(storage != nullptr);
+
+    for(const abm::core::entity agent : agents)
+    {
+      abm::expr::RuntimeContext context{
+        registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::StaticParameters)};
+      const abm::core::Value value = binding.initial->evaluate(context);
+
+      void* instance = storage->value(agent);
+      assert(instance != nullptr);
+      assert(binding.write != nullptr);
+
+      binding.write(instance, value);
+    }
+  }
+}
+
 /// Поставить систему в список по её месту в шаге.
 /// @param systems Готовые системы; порядок совпадает с places.
 /// @param places Места систем; обновляется вместе с systems.
@@ -99,6 +129,7 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
   }
 
   applyStaticBindings(registry, plan, agents);
+  applyInitialBindings(registry, plan, agents);
 
   std::vector<abm::plan::Binding> dynamicBindings;
 
