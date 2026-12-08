@@ -18,6 +18,10 @@ TEST(CoreValue, ConvertsAndDetectsReal)
   EXPECT_TRUE(abm::core::toBoolean(abm::core::Value{0.5}));
   EXPECT_FALSE(abm::core::toBoolean(abm::core::Value{std::int64_t{0}}));
 
+  EXPECT_DOUBLE_EQ(3.0, abm::core::toArithmetic<double>(abm::core::Value{std::int64_t{3}}));
+  EXPECT_EQ(std::int32_t{2}, abm::core::toArithmetic<std::int32_t>(abm::core::Value{2.9}));
+  EXPECT_TRUE(abm::core::toArithmetic<bool>(abm::core::Value{0.5}));
+
   EXPECT_TRUE(abm::core::isReal(abm::core::Value{0.5}));
   EXPECT_FALSE(abm::core::isReal(abm::core::Value{std::int64_t{1}}));
 

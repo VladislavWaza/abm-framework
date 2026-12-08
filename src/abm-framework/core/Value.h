@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <type_traits>
 #include <variant>
 
 namespace abm::core
@@ -51,6 +52,22 @@ using Value = std::variant<bool, std::int64_t, double>;
 [[nodiscard]] inline bool toBoolean(const Value& value)
 {
   return std::visit([](const auto item) { return static_cast<bool>(item); }, value);
+}
+
+/// Привести значение к арифметическому типу T.
+/// @param value Значение поля.
+/// @return Значение в типе T: bool через toBoolean, целое через toInteger, дробное через toReal.
+template<typename T>
+[[nodiscard]] inline T toArithmetic(const Value& value)
+{
+  static_assert(std::is_arithmetic_v<T>, "toArithmetic требует арифметический тип");
+
+  if constexpr(std::is_same_v<T, bool>)
+    return toBoolean(value);
+  else if constexpr(std::is_integral_v<T>)
+    return static_cast<T>(toInteger(value));
+  else
+    return static_cast<T>(toReal(value));
 }
 
 } // namespace abm::core
