@@ -293,6 +293,30 @@ const AggregationDescriptor* DescriptorRegistry::getAggregationDescriptor(const 
   return found == m_aggregations.end() ? nullptr : &found->second;
 }
 
+void DescriptorRegistry::registerFunctionDescriptor(std::string name, FunctionDescriptor descriptor)
+{
+  m_functions.insert_or_assign(std::move(name), std::move(descriptor));
+}
+
+const FunctionDescriptor* DescriptorRegistry::getFunctionDescriptor(const std::string_view name) const
+{
+  const auto found = m_functions.find(std::string{name});
+
+  return found == m_functions.end() ? nullptr : &found->second;
+}
+
+void DescriptorRegistry::registerDistributionDescriptor(std::string name, DistributionDescriptor descriptor)
+{
+  m_distributions.insert_or_assign(std::move(name), std::move(descriptor));
+}
+
+const DistributionDescriptor* DescriptorRegistry::getDistributionDescriptor(const std::string_view name) const
+{
+  const auto found = m_distributions.find(std::string{name});
+
+  return found == m_distributions.end() ? nullptr : &found->second;
+}
+
 void registerBuiltinAggregations(DescriptorRegistry& registry)
 {
   registry.registerAggregationDescriptor("count", makeAggregationDescriptor<CountAggregation>());

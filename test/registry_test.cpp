@@ -100,3 +100,55 @@ TEST(DescriptorRegistry, RegistersModelAndBuiltinAggregations)
   EXPECT_EQ(nullptr, registry.getAggregationDescriptor("quantile"));
   EXPECT_NE(nullptr, registry.getModelDescriptor("bass"));
 }
+
+// функции и распределения выражений регистрируются композиционным корнем.
+TEST(DescriptorRegistry, RegistersExpressionMechanisms)
+{
+  abm::core::DescriptorRegistry registry;
+
+  abm::registerAll(registry);
+
+  const abm::core::FunctionDescriptor* absoluteValue = registry.getFunctionDescriptor("abs");
+  const abm::core::FunctionDescriptor* minimum = registry.getFunctionDescriptor("min");
+  const abm::core::FunctionDescriptor* maximum = registry.getFunctionDescriptor("max");
+
+  ASSERT_NE(nullptr, absoluteValue);
+  ASSERT_NE(nullptr, minimum);
+  ASSERT_NE(nullptr, maximum);
+  EXPECT_EQ(1u, absoluteValue->arity);
+  EXPECT_EQ(2u, minimum->arity);
+  EXPECT_EQ(2u, maximum->arity);
+
+  for(const std::string_view name : {"uniform", "normal", "lognormal", "exponential", "beta"})
+  {
+    const abm::core::DistributionDescriptor* descriptor = registry.getDistributionDescriptor(name);
+    ASSERT_NE(nullptr, descriptor) << name;
+    EXPECT_NE(nullptr, descriptor->sample) << name;
+  }
+
+  EXPECT_EQ(nullptr, registry.getDistributionDescriptor("poisson"));
+  EXPECT_EQ(nullptr, registry.getFunctionDescriptor("sqrt"));
+}
+
+// встроенные функции считают в типе аргументов.
+TEST(DescriptorRegistry, AppliesBuiltinFunctions)
+{
+  abm::core::DescriptorRegistry registry;
+
+  abm::registerAll(registry);
+
+  const abm::core::FunctionDescriptor* absoluteValue = registry.getFunctionDescriptor("abs");
+  const abm::core::FunctionDescriptor* minimum = registry.getFunctionDescriptor("min");
+
+  ASSERT_NE(nullptr, absoluteValue);
+  ASSERT_NE(nullptr, minimum);
+
+  const abm::core::Value negative[]{std::int64_t{-3}};
+  const abm::core::Value pair[]{std::int64_t{5}, std::int64_t{-2}};
+  const abm::core::Value realPair[]{std::int64_t{5}, 0.5};
+
+  EXPECT_EQ(abm::core::Value{std::int64_t{3}},
+            absoluteValue->apply(abm::core::FunctionArguments{negative}));
+  EXPECT_EQ(abm::core::Value{std::int64_t{-2}}, minimum->apply(abm::core::FunctionArguments{pair}));
+  EXPECT_EQ(abm::core::Value{0.5}, minimum->apply(abm::core::FunctionArguments{realPair}));
+}

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +14,11 @@
 #include "core/System.h"
 #include "core/Value.h"
 #include "core/entity.h"
+
+namespace abm::common
+{
+class Random;
+} // namespace abm::common
 
 namespace abm::core
 {
@@ -63,6 +70,23 @@ struct AggregationDescriptor
   /// Создание накопителя под тип поля
   std::unique_ptr<Aggregation> (*create)(const entt::meta_type& fieldType) = nullptr;
 }; // struct AggregationDescriptor
+
+/// Аргументы встроенной функции или распределения.
+using FunctionArguments = std::span<const Value>;
+
+/// Дескриптор вычислительной функции выражения.
+struct FunctionDescriptor
+{
+  std::size_t arity;                      ///< Требуемое число аргументов.
+  Value (*apply)(FunctionArguments args); ///< Вычисление по аргументам.
+}; // struct FunctionDescriptor
+
+/// Дескриптор распределения выражения.
+struct DistributionDescriptor
+{
+  std::size_t arity;                                              ///< Требуемое число аргументов.
+  Value (*sample)(FunctionArguments args, common::Random& random); ///< Одна выборка.
+}; // struct DistributionDescriptor
 
 /// Создать дескриптор системы из её класса
 /// @param name Имя системы.

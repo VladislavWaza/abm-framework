@@ -4,6 +4,7 @@
 #include "components/State.h"
 #include "core/Descriptors.h"
 #include "core/Reflection.h"
+#include "expr/BuiltinExpressions.h"
 #include "systems/BassSystem.h"
 
 namespace abm
@@ -21,6 +22,7 @@ void registerAll(abm::core::DescriptorRegistry& descriptors)
     });
 
   abm::core::registerBuiltinAggregations(descriptors);
+  abm::expr::registerBuiltinExpressions(descriptors);
 }
 
 } // namespace abm
