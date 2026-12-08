@@ -21,56 +21,37 @@ namespace abm::sim
 namespace
 {
 
-/// Применить static-биндинги плана ко всем агентам.
+/// Применить к агентам биндинги, вычисляемые при сборке.
 /// @param registry Реестр мира.
 /// @param plan План с биндингами.
 /// @param agents Агенты, созданные по плану.
-void applyStaticBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
-                         const std::vector<abm::core::entity>& agents)
+/// @param initial true — начальные значения dynamic-биндингов, false — static-значения.
+void applyBuildBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
+                        const std::vector<abm::core::entity>& agents, const bool initial)
 {
+  using ExpressionPtr = std::shared_ptr<const abm::expr::Expression> abm::plan::Binding::*;
+
+  const ExpressionPtr select = initial ? &abm::plan::Binding::initial : &abm::plan::Binding::expression;
+
   for(const abm::plan::Binding& binding : plan.bindings)
   {
-    if(binding.mode != abm::plan::BindingMode::Static)
+    const bool matches = initial ? (binding.mode == abm::plan::BindingMode::Dynamic)
+                                 : (binding.mode == abm::plan::BindingMode::Static);
+
+    const std::shared_ptr<const abm::expr::Expression>& expression = binding.*select;
+
+    if(!matches || expression == nullptr)
       continue;
 
     auto* storage = registry.storage(binding.component);
     assert(storage != nullptr);
 
-    for(const abm::core::entity agent : agents)
-    {
-      abm::expr::RuntimeContext context{
-        registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::StaticParameters)};
-      const abm::core::Value value = binding.expression->evaluate(context);
-
-      void* instance = storage->value(agent);
-      assert(instance != nullptr);
-      assert(binding.write != nullptr);
-
-      binding.write(instance, value);
-    }
-  }
-}
-
-/// Применить начальные значения dynamic-биндингов до первого шага.
-/// @param registry Реестр мира.
-/// @param plan План с биндингами.
-/// @param agents Агенты, созданные по плану.
-void applyInitialBindings(abm::core::registry& registry, const abm::plan::SimulationPlan& plan,
-                          const std::vector<abm::core::entity>& agents)
-{
-  for(const abm::plan::Binding& binding : plan.bindings)
-  {
-    if(binding.mode != abm::plan::BindingMode::Dynamic || binding.initial == nullptr)
-      continue;
-
-    auto* storage = registry.storage(binding.component);
-    assert(storage != nullptr);
+    abm::common::Random& random = abm::common::randomOf(registry, abm::common::RandomStream::StaticParameters);
 
     for(const abm::core::entity agent : agents)
     {
-      abm::expr::RuntimeContext context{
-        registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::StaticParameters)};
-      const abm::core::Value value = binding.initial->evaluate(context);
+      abm::expr::RuntimeContext context{registry, agent, random};
+      const abm::core::Value value = expression->evaluate(context);
 
       void* instance = storage->value(agent);
       assert(instance != nullptr);
@@ -128,8 +109,8 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
       component.emplace(registry, agent);
   }
 
-  applyStaticBindings(registry, plan, agents);
-  applyInitialBindings(registry, plan, agents);
+  applyBuildBindings(registry, plan, agents, false);
+  applyBuildBindings(registry, plan, agents, true);
 
   std::vector<abm::plan::Binding> dynamicBindings;
 

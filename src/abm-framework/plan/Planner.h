@@ -88,6 +88,18 @@ private:
               const std::vector<abm::core::ComponentDescriptor>& components,
               const abm::core::DescriptorRegistry& descriptors);
 
+  /// Собрать начальное значение dynamic-параметра.
+  /// @param source Значение `initial` из конфига.
+  /// @param fieldType Тип поля-приёмника.
+  /// @param label Сущность, к которой относится сообщение.
+  /// @param components Компоненты модели — область видимости полей выражения.
+  /// @param descriptors Реестр механизмов выражений.
+  /// @return Выражение начального значения или nullopt при ошибке (сообщение добавлено).
+  std::optional<std::shared_ptr<const abm::expr::Expression>>
+  makeInitial(const abm::config::Value& source, const entt::meta_type& fieldType, std::string_view label,
+              const std::vector<abm::core::ComponentDescriptor>& components,
+              const abm::core::DescriptorRegistry& descriptors);
+
   /// Вычислить static-биндинг и заменить выражение литералом.
   /// @param binding Биндинг в режиме Static.
   /// @param fieldType Тип поля-приёмника.

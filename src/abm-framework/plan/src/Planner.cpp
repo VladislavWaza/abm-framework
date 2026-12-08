@@ -321,67 +321,86 @@ Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_ty
   }
 
   std::shared_ptr<const abm::expr::Expression> initial;
-  const std::string initialLabel = std::string{label} + ".initial";
 
   if(spec->initial)
   {
-    if(spec->initial->type() == abm::config::Value::Type::Text)
-    {
-      const abm::expr::ParseResult parsed = abm::expr::ExpressionParser::parse(
-        spec->initial->asText(), [](const std::string_view) { return std::nullopt; });
+    const std::optional<std::shared_ptr<const abm::expr::Expression>> compiled =
+      makeInitial(*spec->initial, fieldType, label, components, descriptors);
 
-      if(!parsed.expression)
-      {
-        addError(initialLabel, parsed.error);
-        return std::nullopt;
-      }
+    if(!compiled)
+      return std::nullopt;
 
-      const std::shared_ptr<const abm::expr::Expression::Node> root =
-        compileNode(parsed.expression->root(), descriptors, components, initialLabel);
-
-      if(!root)
-        return std::nullopt;
-
-      std::shared_ptr<const abm::expr::Expression> compiled = abm::expr::Expression::fromNode(root);
-
-      if(compiled->usesFields() || compiled->usesStep())
-      {
-        addError(initialLabel, "начальное значение не может использовать поля или step");
-        return std::nullopt;
-      }
-
-      if(!compiled->usesDistributions())
-      {
-        abm::core::Value converted;
-
-        if(!convertToField(compiled->evaluate(), initialLabel, fieldType, converted))
-          return std::nullopt;
-
-        compiled = abm::expr::Expression::literal(converted);
-      }
-
-      initial = compiled;
-    }
-    else
-    {
-      const std::optional<abm::core::Value> scalar = coreValue(*spec->initial);
-
-      if(!scalar)
-      {
-        addError(initialLabel, "ожидается скаляр или строка-выражение");
-        return std::nullopt;
-      }
-
-      abm::core::Value converted;
-
-      if(!convertToField(*scalar, initialLabel, fieldType, converted))
-        return std::nullopt;
-
-      initial = abm::expr::Expression::literal(converted);
-    }
+    initial = *compiled;
   }
 
   return Binding{field, expression, initial, spec->mode};
+}
+
+std::optional<std::shared_ptr<const abm::expr::Expression>>
+Planner::makeInitial(const abm::config::Value& source, const entt::meta_type& fieldType,
+                     const std::string_view label, const std::vector<abm::core::ComponentDescriptor>& components,
+                     const abm::core::DescriptorRegistry& descriptors)
+{
+  const std::string initialLabel = std::string{label} + ".initial";
+
+  if(source.type() != abm::config::Value::Type::Text)
+  {
+    const std::optional<abm::core::Value> scalar = coreValue(source);
+
+    if(!scalar)
+    {
+      addError(initialLabel, "ожидается скаляр или строка-выражение");
+      return std::nullopt;
+    }
+
+    abm::core::Value converted;
+
+    if(!convertToField(*scalar, initialLabel, fieldType, converted))
+      return std::nullopt;
+
+    return abm::expr::Expression::literal(converted);
+  }
+
+  const abm::expr::ParseResult parsed =
+    abm::expr::ExpressionParser::parse(source.asText(), [](const std::string_view) { return std::nullopt; });
+
+  if(!parsed.expression)
+  {
+    addError(initialLabel, parsed.error);
+    return std::nullopt;
+  }
+
+  const std::shared_ptr<const abm::expr::Expression::Node> root =
+    compileNode(parsed.expression->root(), descriptors, components, initialLabel);
+
+  if(!root)
+    return std::nullopt;
+
+  std::shared_ptr<const abm::expr::Expression> compiled = abm::expr::Expression::fromNode(root);
+
+  if(compiled->usesFields() || compiled->usesStep())
+  {
+    addError(initialLabel, "начальное значение не может использовать поля или step");
+    return std::nullopt;
+  }
+
+  if(compiled->usesAggregates())
+  {
+    addError(initialLabel, "начальное значение не может использовать агрегаты");
+    return std::nullopt;
+  }
+
+  if(!compiled->usesDistributions())
+  {
+    abm::core::Value converted;
+
+    if(!convertToField(compiled->evaluate(), initialLabel, fieldType, converted))
+      return std::nullopt;
+
+    compiled = abm::expr::Expression::literal(converted);
+  }
+
+  return compiled;
 }
 
 std::shared_ptr<const abm::expr::Expression::Node>
