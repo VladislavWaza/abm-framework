@@ -234,6 +234,29 @@ abm::core::Value bindingValue(const abm::plan::Binding& binding)
   return expressionValue(binding.expression);
 }
 
+/// Функция-заглушка: возвращает первый аргумент.
+abm::core::Value identityFunction(const abm::core::FunctionArguments arguments)
+{
+  return arguments.front();
+}
+
+/// Распределение-заглушка: всегда 1.0.
+abm::core::Value constantSample(const abm::core::FunctionArguments, abm::common::Random&)
+{
+  return 1.0;
+}
+
+/// Функция суммы всех аргументов.
+abm::core::Value sumArguments(const abm::core::FunctionArguments arguments)
+{
+  std::int64_t sum = 0;
+
+  for(const abm::core::Value& value : arguments)
+    sum += abm::core::toInteger(value);
+
+  return sum;
+}
+
 /// Найти метрик-биндинг по имени колонки.
 const abm::plan::MetricBinding* metricFor(const abm::plan::SimulationPlan& plan, const std::string& column)
 {
@@ -871,4 +894,102 @@ TEST_F(PlanTest, RejectsBadInitial)
 
   EXPECT_FALSE(stepResult.plan.has_value());
   EXPECT_TRUE(hasError(stepResult, "параметр \"q\".initial"));
+}
+
+// static-функция без распределений сворачивается в литерал.
+TEST_F(PlanTest, FoldsStaticCallsWithoutDistributions)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = std::string{"abs(-0.3)"};
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_FALSE(binding->expression->usesCalls());
+  EXPECT_DOUBLE_EQ(0.3, std::get<double>(bindingValue(*binding)));
+}
+
+// static-распределение остаётся выражением и выполняется при сборке.
+TEST_F(PlanTest, KeepsStaticDistributionAsExpression)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = std::string{"normal(0.5, 0.0)"};
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_TRUE(binding->expression->usesDistributions());
+}
+
+// агрегат в static отвергается отдельным сообщением.
+TEST_F(PlanTest, RejectsStaticAggregate)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = paramSpec("mean(adopted)", "static");
+
+  const abm::plan::PlanResult result = build(config);
+
+  EXPECT_FALSE(result.plan.has_value());
+  EXPECT_TRUE(hasError(result, "параметр \"p\""));
+
+  bool mentionsAggregate = false;
+
+  for(const abm::common::Message& message : result.messages)
+  {
+    if(message.text.find("агрегаты") != std::string::npos)
+      mentionsAggregate = true;
+  }
+
+  EXPECT_TRUE(mentionsAggregate);
+}
+
+// имя, объявленное и функцией, и распределением, — ошибка плана.
+TEST_F(PlanTest, RejectsAmbiguousCallName)
+{
+  abm::core::DescriptorRegistry registry;
+  registry.registerModelDescriptor("bass", bassDescriptor());
+  abm::core::registerBuiltinAggregations(registry);
+  abm::expr::registerBuiltinExpressions(registry);
+  registry.registerFunctionDescriptor("dup", abm::core::FunctionDescriptor{1, &identityFunction});
+  registry.registerDistributionDescriptor("dup", abm::core::DistributionDescriptor{1, &constantSample});
+
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = paramSpec("dup(1)", "dynamic");
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, registry);
+
+  EXPECT_FALSE(result.plan.has_value());
+  EXPECT_TRUE(hasError(result, "параметр \"p\""));
+}
+
+// вызов с арностью больше стека вычисляется без переполнения.
+TEST_F(PlanTest, EvaluatesCallWithManyArguments)
+{
+  abm::core::DescriptorRegistry registry;
+  registry.registerModelDescriptor("bass", bassDescriptor());
+  abm::core::registerBuiltinAggregations(registry);
+  abm::expr::registerBuiltinExpressions(registry);
+  registry.registerFunctionDescriptor("sum12", abm::core::FunctionDescriptor{12, &sumArguments});
+
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] = paramSpec("sum12(1,2,3,4,5,6,7,8,9,10,11,12)", "dynamic");
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, registry);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_EQ(std::int64_t{78}, std::get<std::int64_t>(expressionValue(binding->expression)));
 }

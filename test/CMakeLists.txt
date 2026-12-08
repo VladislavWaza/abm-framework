@@ -28,6 +28,10 @@ add_executable(registry_test registry_test.cpp)
 
 target_link_libraries(registry_test PRIVATE abm-framework GTest::gtest_main)
 
+add_executable(builtin_expressions_test builtin_expressions_test.cpp)
+
+target_link_libraries(builtin_expressions_test PRIVATE abm-framework GTest::gtest_main)
+
 add_executable(aggregation_test aggregation_test.cpp)
 
 target_link_libraries(aggregation_test PRIVATE abm-framework GTest::gtest_main)
@@ -72,6 +76,7 @@ gtest_discover_tests(value_test)
 gtest_discover_tests(core_value_test)
 gtest_discover_tests(aggregate_cache_test)
 gtest_discover_tests(registry_test)
+gtest_discover_tests(builtin_expressions_test)
 gtest_discover_tests(aggregation_test)
 gtest_discover_tests(random_test)
 gtest_discover_tests(bass_system_test)

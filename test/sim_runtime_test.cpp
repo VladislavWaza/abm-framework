@@ -53,6 +53,44 @@ abm::config::Value dynamicParam(std::string expression, std::optional<abm::confi
   return abm::config::Value{std::move(spec)};
 }
 
+/// Конфиг Басса со статическим распределением параметра p.
+abm::config::SimulationConfig distributionConfig()
+{
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["p"] = std::string{"normal(0.5, 0.1)"};
+  config.model.params["q"] = 0.0;
+  config.agents.count = 10;
+
+  return config;
+}
+
+/// Собрать значения параметра p у всех агентов после сборки мира.
+std::vector<double> parameterValues(abm::config::SimulationConfig config)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  EXPECT_FALSE(result.hasErrors());
+
+  std::vector<double> values;
+
+  if(!result.plan)
+    return values;
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [&](const abm::components::BassParams& params)
+    {
+      values.push_back(params.p);
+    });
+
+  return values;
+}
+
 /// Сколько агентов в мире.
 std::size_t agentCount(abm::core::registry& world)
 {
@@ -385,4 +423,50 @@ TEST(SimulationRunner, StartsDynamicFromZeroWithoutInitial)
     });
 
   EXPECT_DOUBLE_EQ(0.2, q);
+}
+
+// static-распределение даёт агентам разные значения и воспроизводится по сиду.
+TEST(SimulationRunner, SamplesStaticDistributionPerAgent)
+{
+  const std::vector<double> first = parameterValues(distributionConfig());
+  const std::vector<double> second = parameterValues(distributionConfig());
+
+  ASSERT_EQ(10u, first.size());
+  EXPECT_EQ(first, second);
+  EXPECT_NE(first.front(), first.back());
+
+  abm::config::SimulationConfig other = distributionConfig();
+  other.random["master_seed"] = std::int64_t{43};
+
+  EXPECT_NE(first, parameterValues(other));
+}
+
+// initial-распределение применяется при сборке мира.
+TEST(SimulationRunner, SamplesDistributionInitialValue)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["q"] = dynamicParam("q + 0.1", abm::config::Value{std::string{"normal(0.5, 0.0)"}});
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  double q = 0.0;
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [&](const abm::components::BassParams& params)
+    {
+      q = params.q;
+    });
+
+  EXPECT_DOUBLE_EQ(0.7, q);
 }

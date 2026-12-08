@@ -47,7 +47,7 @@ void fillWorld(abm::core::registry& world)
 
 } // namespace
 
-// агрегат считается один раз за шаг: изменение поля не меняет значение до следующего шага.
+// агрегат — снимок на момент первого обращения в шаге: изменения поля до следующего шага не видны.
 TEST(AggregateCache, MemoizesWithinStep)
 {
   abm::core::DescriptorRegistry descriptors;
