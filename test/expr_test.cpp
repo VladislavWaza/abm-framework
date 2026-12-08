@@ -147,3 +147,32 @@ TEST(Expr, ReportsUnresolvedCall)
   EXPECT_FALSE(parsed.expression);
   EXPECT_EQ("вызовы не поддерживаются", parsed.error);
 }
+
+// константность выражения определяется его зависимостями от прогона.
+TEST(Expr, DetectsConstantExpressions)
+{
+  const entt::id_type fieldId = entt::hashed_string::value("q");
+
+  const abm::expr::ParseResult constant = parseWithoutFields("1 + 2");
+
+  ASSERT_TRUE(constant.expression);
+  EXPECT_TRUE(constant.expression->isConstant());
+
+  const abm::expr::ParseResult withStep = parseWithoutFields("step * 2");
+
+  ASSERT_TRUE(withStep.expression);
+  EXPECT_FALSE(withStep.expression->isConstant());
+
+  const abm::expr::ParseResult withField = abm::expr::ExpressionParser::parse(
+    "q + 1", [&](const std::string_view name)
+    {
+      return name == "q" ? std::optional<abm::core::FieldReference>{
+                             abm::core::FieldReference{.component = 1, .field = fieldId}}
+                         : std::nullopt;
+    },
+    [](std::string_view, const auto&)
+    { return abm::expr::CallResolution{std::nullopt, "вызовы не поддерживаются"}; });
+
+  ASSERT_TRUE(withField.expression);
+  EXPECT_FALSE(withField.expression->isConstant());
+}

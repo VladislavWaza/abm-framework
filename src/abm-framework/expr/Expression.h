@@ -37,6 +37,10 @@ public:
   /// Использует ли выражение распределение.
   [[nodiscard]] bool usesDistributions() const;
 
+  /// Не зависит ли выражение от состояния прогона.
+  /// @return true, если нет полей, step, агрегатов и распределений.
+  [[nodiscard]] bool isConstant() const;
+
   /// Корень синтаксического дерева.
   /// @return Дерево, по которому построено выражение.
   [[nodiscard]] const Node& root() const;

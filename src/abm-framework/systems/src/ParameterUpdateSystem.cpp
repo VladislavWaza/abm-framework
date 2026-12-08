@@ -34,10 +34,11 @@ void ParameterUpdateSystem::run(abm::core::registry& registry)
     storages.push_back(storage);
   }
 
+  abm::common::Random& random = abm::common::randomOf(registry, abm::common::RandomStream::ParameterUpdates);
+
   for(const abm::core::entity agent : *storages.front())
   {
-    abm::expr::AgentContext context{
-      registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::ParameterUpdates)};
+    abm::expr::AgentContext context{registry, agent, random};
 
     m_values.clear();
 

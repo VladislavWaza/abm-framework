@@ -403,6 +403,22 @@ metrics:
   EXPECT_TRUE(hasMessage(result, "metrics[1].name"));
 }
 
+// неизвестный ключ метрики — структурная ошибка.
+TEST(Config, RejectsUnknownMetricKey)
+{
+  const abm::config::LoadResult result = loadText(R"YAML(
+model: {type: bass}
+agents: {count: 1}
+time: {steps: 1}
+output: {format: csv, path: out/bass.csv}
+metrics:
+  - {name: adopted, expr: "count(adopted)", extra: 1}
+)YAML");
+
+  EXPECT_FALSE(result.config.has_value());
+  EXPECT_TRUE(hasMessage(result, "metrics[0].extra"));
+}
+
 // метрики задаются списком, а не словарём.
 TEST(Config, RejectsMetricsThatIsNotAList)
 {

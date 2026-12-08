@@ -982,3 +982,40 @@ TEST_F(PlanTest, EvaluatesCallWithManyArguments)
   ASSERT_NE(nullptr, binding->update);
   EXPECT_DOUBLE_EQ(78.0, std::get<double>(expressionValue(binding->update)));
 }
+
+// распределение допустимо в правиле обновления.
+TEST_F(PlanTest, AcceptsUpdateDistribution)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["q"] =
+    param(std::nullopt, abm::config::Value{std::string{"normal(0.5, 0.0)"}});
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "q");
+  ASSERT_NE(nullptr, binding);
+  ASSERT_NE(nullptr, binding->update);
+  EXPECT_TRUE(binding->update->usesDistributions());
+}
+
+// функция в правиле обновления не считается агрегатом и вычисляется.
+TEST_F(PlanTest, EvaluatesFunctionCallInUpdate)
+{
+  abm::config::SimulationConfig config = configFor("bass");
+  config.model.params["p"] =
+    param(abm::config::Value{0.1}, abm::config::Value{std::string{"min(0.2, p + 0.1)"}});
+
+  const abm::plan::PlanResult result = build(config);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  ASSERT_NE(nullptr, binding->update);
+  EXPECT_FALSE(binding->update->usesAggregates());
+  EXPECT_DOUBLE_EQ(0.1, std::get<double>(expressionValue(binding->update)));
+}

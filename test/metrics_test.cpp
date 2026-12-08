@@ -112,3 +112,34 @@ TEST(MetricsSystem, ResetsAggregationsBetweenSteps)
     previousAdopted = adopted;
   }
 }
+
+// метрика может использовать step и чистую функцию.
+TEST(MetricsSystem, EvaluatesStepAndFunctionMetrics)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassMetricsConfig();
+  config.metrics.clear();
+  config.metrics.push_back(abm::config::Metric{.name = "step_index", .expression = "step"});
+  config.metrics.push_back(abm::config::Metric{.name = "half", .expression = "abs(-0.5)"});
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  const auto& records = simulation.registry().ctx().get<abm::systems::MetricsCollector>().records();
+
+  ASSERT_EQ(4u, records.size());
+
+  EXPECT_EQ(std::int64_t{0}, std::get<std::int64_t>(records[0].value));
+  EXPECT_DOUBLE_EQ(0.5, std::get<double>(records[1].value));
+  EXPECT_EQ(std::int64_t{1}, std::get<std::int64_t>(records[2].value));
+  EXPECT_DOUBLE_EQ(0.5, std::get<double>(records[3].value));
+}

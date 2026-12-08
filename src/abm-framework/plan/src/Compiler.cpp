@@ -110,11 +110,8 @@ std::optional<MetricBinding> Compiler::compileMetric(const abm::config::Metric& 
   if(!satisfies(*expression, METRIC_POLICY, label))
     return std::nullopt;
 
-  if(!expression->usesFields() && !expression->usesStep() && !expression->usesAggregates() &&
-     !expression->usesDistributions())
-  {
+  if(expression->isConstant())
     expression = abm::expr::Expression::literal(expression->evaluate());
-  }
 
   return MetricBinding{metric.name, expression};
 }
@@ -182,11 +179,8 @@ Compiler::compileValue(const abm::config::Value& source, const entt::meta_type& 
   if(!satisfies(*expression, policy, label))
     return std::nullopt;
 
-  if(expression->usesFields() || expression->usesStep() || expression->usesAggregates() ||
-     expression->usesDistributions())
-  {
+  if(!expression->isConstant())
     return expression;
-  }
 
   return fold(*expression, fieldType, label);
 }

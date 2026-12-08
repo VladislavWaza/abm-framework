@@ -234,7 +234,7 @@ std::shared_ptr<const Expression> Expression::literal(core::Value value)
 core::Value Expression::evaluate() const
 {
   assert(m_root != nullptr);
-  assert(!m_usesFields && !m_usesStep && !m_usesDistributions && !m_usesAggregates);
+  assert(isConstant());
 
   ConstantContext context;
   return evaluateNode(*m_root, context);
@@ -264,6 +264,11 @@ bool Expression::usesAggregates() const
 bool Expression::usesDistributions() const
 {
   return m_usesDistributions;
+}
+
+bool Expression::isConstant() const
+{
+  return !m_usesFields && !m_usesStep && !m_usesAggregates && !m_usesDistributions;
 }
 
 const Expression::Node& Expression::root() const
