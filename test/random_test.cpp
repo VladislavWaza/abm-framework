@@ -85,15 +85,16 @@ TEST(Random, OverridesReplaceOnlyTheirStream)
 // сиды потоков выводятся из мастер-сида стабильной функцией (контракт воспроизводимости).
 TEST(Random, DerivesStableStreamSeeds)
 {
-  EXPECT_EQ(0x95e112cc293da983ull, abm::common::deriveSeed(42, abm::common::RandomStream::Topology));
-  EXPECT_EQ(0x1f58b9771b4f0635ull,
-            abm::common::deriveSeed(42, abm::common::RandomStream::StaticParameters));
-  EXPECT_EQ(0xfde0272e9477c37eull,
-            abm::common::deriveSeed(42, abm::common::RandomStream::DynamicParameters));
-  EXPECT_EQ(0x30e93708c6020b58ull, abm::common::deriveSeed(42, abm::common::RandomStream::Behaviour));
+  abm::common::RandomStreams streams{42};
 
-  EXPECT_NE(abm::common::deriveSeed(1, abm::common::RandomStream::Topology),
-            abm::common::deriveSeed(2, abm::common::RandomStream::Topology));
+  EXPECT_EQ(0x95e112cc293da983ull, streams[abm::common::RandomStream::Topology].seed());
+  EXPECT_EQ(0x1f58b9771b4f0635ull, streams[abm::common::RandomStream::StaticParameters].seed());
+  EXPECT_EQ(0xfde0272e9477c37eull, streams[abm::common::RandomStream::DynamicParameters].seed());
+  EXPECT_EQ(0x30e93708c6020b58ull, streams[abm::common::RandomStream::Behaviour].seed());
+
+  abm::common::RandomStreams other{1};
+  EXPECT_NE(streams[abm::common::RandomStream::Topology].seed(),
+            other[abm::common::RandomStream::Topology].seed());
 }
 
 // имена потоков читаются из конфига и печатаются обратно.
@@ -107,21 +108,6 @@ TEST(Random, NamesMapToStreams)
   }
 
   EXPECT_FALSE(abm::common::parseRandomStream("master_seed").has_value());
-}
-
-// источник в контексте отдаёт тот же набор потоков и мастер-сид.
-TEST(Random, CtxKeepsStreamSet)
-{
-  abm::core::registry world;
-  abm::common::RandomStreams& seeded = abm::common::seedRandomStreams(world, 123);
-
-  EXPECT_EQ(&seeded, &abm::common::randomStreamsOf(world));
-  EXPECT_EQ(static_cast<const abm::common::RandomStreams*>(&seeded),
-            &abm::common::randomStreamsOf(static_cast<const abm::core::registry&>(world)));
-
-  EXPECT_EQ(std::uint64_t{123}, seeded.seed());
-  EXPECT_EQ(&seeded[abm::common::RandomStream::Behaviour],
-            &abm::common::randomOf(world, abm::common::RandomStream::Behaviour));
 }
 
 // повторный seedRandomStreams с тем же сидом начинает все потоки заново.

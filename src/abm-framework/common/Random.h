@@ -61,14 +61,6 @@ inline constexpr std::size_t RANDOM_STREAM_COUNT = static_cast<std::size_t>(Rand
 /// @return Поток или nullopt для неизвестного имени.
 [[nodiscard]] std::optional<RandomStream> parseRandomStream(std::string_view name);
 
-/// Сид потока, выведенный из мастер-сида.
-/// @param seed Мастер-сид прогона.
-/// @param stream Поток.
-/// @return Сид потока.
-/// @note Стабильная функция: зависит только от имени потока и мастер-сида, не от
-/// платформы, версии стандартной библиотеки и порядка объявления потоков.
-[[nodiscard]] std::uint64_t deriveSeed(std::uint64_t seed, RandomStream stream);
-
 /// Переопределения сидов по потокам; пустое значение — вывести из мастер-сида.
 using StreamSeedOverrides = std::array<std::optional<std::uint64_t>, RANDOM_STREAM_COUNT>;
 
@@ -76,9 +68,11 @@ using StreamSeedOverrides = std::array<std::optional<std::uint64_t>, RANDOM_STRE
 class RandomStreams
 {
 public:
-  /// Создать потоки: переопределённые берут свой сид, остальные — выведенный из мастер-сида.
+  /// Создать потоки: явные сиды берутся как есть, остальные выводятся из мастер-сида.
   /// @param seed Мастер-сид прогона.
   /// @param overrides Сиды отдельных потоков; пустые элементы означают вывод из мастер-сида.
+  /// @note Сид потока выводится стабильной функцией от имени потока и мастер-сида:
+  /// он не зависит от платформы, версии стандартной библиотеки и порядка перечисления.
   explicit RandomStreams(std::uint64_t seed, const StreamSeedOverrides& overrides = {});
 
   /// Поток по назначению.
@@ -91,12 +85,7 @@ public:
   /// @return Источник случайных чисел потока.
   const Random& operator[](RandomStream stream) const;
 
-  /// Мастер-сид прогона.
-  /// @return Сид, из которого выведены потоки.
-  [[nodiscard]] std::uint64_t seed() const;
-
 private:
-  std::uint64_t m_seed;                              ///< Мастер-сид прогона.
   std::array<Random, RANDOM_STREAM_COUNT> m_streams; ///< Потоки в порядке RandomStream.
 }; // class RandomStreams
 
@@ -107,15 +96,6 @@ private:
 /// @return Набор потоков, хранящийся в контексте.
 RandomStreams& seedRandomStreams(abm::core::registry& reg, std::uint64_t seed,
                                  const StreamSeedOverrides& overrides = {});
-
-/// Получить набор потоков случайности из контекста.
-/// @param reg Реестр симуляции.
-/// @return Набор потоков из контекста.
-RandomStreams& randomStreamsOf(abm::core::registry& reg);
-
-/// Получить набор потоков случайности из контекста.
-/// @copydetails randomStreamsOf
-const RandomStreams& randomStreamsOf(const abm::core::registry& reg);
 
 /// Получить поток случайности по назначению.
 /// @param reg Реестр симуляции.

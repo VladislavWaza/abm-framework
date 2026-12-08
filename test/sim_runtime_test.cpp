@@ -9,7 +9,6 @@
 
 #include <gtest/gtest.h>
 
-#include "common/Random.h"
 #include "components/BassParams.h"
 #include "components/State.h"
 #include "config/ConfigTypes.h"
@@ -155,7 +154,6 @@ TEST(SimulationBuilder, BuildsAgentsAndAppliesBindings)
 
   EXPECT_EQ(4u, agentCount(world));
   EXPECT_EQ(0u, adoptedCount(world));
-  EXPECT_EQ(std::uint64_t{42}, abm::common::randomStreamsOf(world).seed());
   EXPECT_EQ(std::int64_t{3}, simulation.steps());
   EXPECT_EQ(1u, simulation.systems().size());
 

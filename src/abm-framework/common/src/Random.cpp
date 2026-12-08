@@ -6,6 +6,24 @@
 namespace abm::common
 {
 
+std::string_view streamName(const RandomStream stream)
+{
+  switch(stream)
+  {
+    case RandomStream::Topology:
+      return "topology";
+    case RandomStream::StaticParameters:
+      return "static_parameters";
+    case RandomStream::DynamicParameters:
+      return "dynamic_parameters";
+    case RandomStream::Behaviour:
+      return "behaviour";
+  }
+
+  assert(false);
+  return {};
+}
+
 namespace
 {
 
@@ -41,6 +59,15 @@ std::uint64_t mix(std::uint64_t value)
   return value ^ (value >> 31);
 }
 
+/// Сид потока, выведенный из мастер-сида.
+/// @param seed Мастер-сид прогона.
+/// @param stream Поток.
+/// @return Сид потока.
+std::uint64_t deriveSeed(const std::uint64_t seed, const RandomStream stream)
+{
+  return mix(nameHash(streamName(stream)) ^ seed);
+}
+
 /// Создать потоки по порядку перечисления.
 template<std::size_t... Index>
 std::array<Random, RANDOM_STREAM_COUNT> makeStreams(const std::uint64_t seed, const StreamSeedOverrides& overrides,
@@ -74,24 +101,6 @@ std::uint64_t Random::seed() const
   return m_seed;
 }
 
-std::string_view streamName(const RandomStream stream)
-{
-  switch(stream)
-  {
-    case RandomStream::Topology:
-      return "topology";
-    case RandomStream::StaticParameters:
-      return "static_parameters";
-    case RandomStream::DynamicParameters:
-      return "dynamic_parameters";
-    case RandomStream::Behaviour:
-      return "behaviour";
-  }
-
-  assert(false);
-  return {};
-}
-
 std::optional<RandomStream> parseRandomStream(const std::string_view name)
 {
   for(std::size_t index = 0; index < RANDOM_STREAM_COUNT; ++index)
@@ -105,14 +114,8 @@ std::optional<RandomStream> parseRandomStream(const std::string_view name)
   return std::nullopt;
 }
 
-std::uint64_t deriveSeed(const std::uint64_t seed, const RandomStream stream)
-{
-  return mix(nameHash(streamName(stream)) ^ seed);
-}
-
 RandomStreams::RandomStreams(const std::uint64_t seed, const StreamSeedOverrides& overrides)
-  : m_seed{seed}
-  , m_streams(makeStreams(seed, overrides, std::make_index_sequence<RANDOM_STREAM_COUNT>{}))
+  : m_streams(makeStreams(seed, overrides, std::make_index_sequence<RANDOM_STREAM_COUNT>{}))
 {
 }
 
@@ -132,30 +135,15 @@ const Random& RandomStreams::operator[](const RandomStream stream) const
   return m_streams[index];
 }
 
-std::uint64_t RandomStreams::seed() const
-{
-  return m_seed;
-}
-
 RandomStreams& seedRandomStreams(abm::core::registry& reg, const std::uint64_t seed,
                                  const StreamSeedOverrides& overrides)
 {
   return reg.ctx().insert_or_assign(RandomStreams{seed, overrides});
 }
 
-RandomStreams& randomStreamsOf(abm::core::registry& reg)
-{
-  return reg.ctx().get<RandomStreams>();
-}
-
-const RandomStreams& randomStreamsOf(const abm::core::registry& reg)
-{
-  return reg.ctx().get<RandomStreams>();
-}
-
 Random& randomOf(abm::core::registry& reg, const RandomStream stream)
 {
-  return randomStreamsOf(reg)[stream];
+  return reg.ctx().get<RandomStreams>()[stream];
 }
 
 } // namespace abm::common
