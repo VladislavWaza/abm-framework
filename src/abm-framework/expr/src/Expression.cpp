@@ -147,6 +147,8 @@ enum NodeFlags : unsigned
   UsesField = 1u,
   UsesStep = 2u,
   UsesCall = 4u,
+  UsesDistribution = 8u,
+  UsesAggregate = 16u,
 }; // enum NodeFlags
 
 /// Собрать признаки использования по поддереву за один проход.
@@ -162,15 +164,17 @@ unsigned nodeFlags(const Expression::Node& node)
       flags |= UsesField;
       break;
     case Expression::Node::Type::Aggregate:
-      flags |= UsesField | UsesCall;
+      flags |= UsesField | UsesCall | UsesAggregate;
       break;
     case Expression::Node::Type::Step:
       flags |= UsesStep;
       break;
     case Expression::Node::Type::Call:
     case Expression::Node::Type::Function:
-    case Expression::Node::Type::Distribution:
       flags |= UsesCall;
+      break;
+    case Expression::Node::Type::Distribution:
+      flags |= UsesCall | UsesDistribution;
       break;
     default:
       break;
@@ -250,6 +254,8 @@ Expression::Expression(std::shared_ptr<const Node> root)
   m_usesFields = (flags & UsesField) != 0u;
   m_usesStep = (flags & UsesStep) != 0u;
   m_usesCalls = (flags & UsesCall) != 0u;
+  m_usesDistributions = (flags & UsesDistribution) != 0u;
+  m_usesAggregates = (flags & UsesAggregate) != 0u;
 }
 
 std::shared_ptr<const Expression> Expression::literal(core::Value value)
@@ -272,7 +278,7 @@ std::shared_ptr<const Expression> Expression::fromNode(std::shared_ptr<const Nod
 core::Value Expression::evaluate() const
 {
   assert(m_root != nullptr);
-  assert(!m_usesFields && !m_usesStep && !m_usesCalls);
+  assert(!m_usesFields && !m_usesStep && !m_usesDistributions && !m_usesAggregates);
 
   ConstantContext context;
   return evaluateNode(*m_root, context);
@@ -297,6 +303,16 @@ bool Expression::usesStep() const
 bool Expression::usesCalls() const
 {
   return m_usesCalls;
+}
+
+bool Expression::usesDistributions() const
+{
+  return m_usesDistributions;
+}
+
+bool Expression::usesAggregates() const
+{
+  return m_usesAggregates;
 }
 
 const Expression::Node& Expression::root() const

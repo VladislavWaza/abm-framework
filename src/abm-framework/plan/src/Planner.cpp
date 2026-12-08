@@ -350,7 +350,7 @@ Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_ty
         return std::nullopt;
       }
 
-      if(!compiled->usesCalls())
+      if(!compiled->usesDistributions())
       {
         abm::core::Value converted;
 
@@ -489,13 +489,19 @@ Planner::compileNode(const abm::expr::Expression::Node& node, const abm::core::D
 std::optional<Binding>
 Planner::evaluateStaticBinding(Binding binding, const entt::meta_type& fieldType, const std::string_view label)
 {
+  if(binding.expression->usesAggregates())
+  {
+    addError(label, "static-выражение не может использовать агрегаты");
+    return std::nullopt;
+  }
+
   if(binding.expression->usesFields() || binding.expression->usesStep())
   {
     addError(label, "static-выражение не может использовать поля или step");
     return std::nullopt;
   }
 
-  if(binding.expression->usesCalls())
+  if(binding.expression->usesDistributions())
     return binding;
 
   abm::core::Value converted;

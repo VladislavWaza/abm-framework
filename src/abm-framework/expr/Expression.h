@@ -25,7 +25,7 @@ public:
 
   /// Вычислить выражение без контекста.
   /// @return Значение константного выражения.
-  /// @note Допустимо только для выражений без полей, step и вызовов.
+  /// @note Допустимо только для выражений без полей, step, агрегатов и распределений.
   [[nodiscard]] core::Value evaluate() const;
 
   /// Вычислить выражение.
@@ -39,6 +39,10 @@ public:
   [[nodiscard]] bool usesStep() const;
   /// Содержит ли выражение вызов функции, распределения или агрегации.
   [[nodiscard]] bool usesCalls() const;
+  /// Использует ли выражение распределение.
+  [[nodiscard]] bool usesDistributions() const;
+  /// Использует ли выражение агрегацию по полю.
+  [[nodiscard]] bool usesAggregates() const;
 
   /// Корень синтаксического дерева.
   /// @return Дерево, по которому построено выражение.
@@ -62,6 +66,8 @@ private:
   bool m_usesFields{false};
   bool m_usesStep{false};
   bool m_usesCalls{false};
+  bool m_usesDistributions{false};
+  bool m_usesAggregates{false};
 
   friend class ExpressionParser;
   friend class abm::plan::Planner;
