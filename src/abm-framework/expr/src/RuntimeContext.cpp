@@ -1,11 +1,11 @@
 #include "expr/RuntimeContext.h"
 
 #include <cassert>
-#include <memory>
 
 #include "common/Random.h"
 #include "core/Reflection.h"
 #include "core/Step.h"
+#include "expr/AggregateCache.h"
 
 namespace abm::expr
 {
@@ -39,23 +39,7 @@ core::Value RuntimeContext::aggregate(const core::AggregationDescriptor& descrip
                                       const core::FieldReference& field,
                                       const entt::meta_type& fieldType) const
 {
-  assert(field.read != nullptr);
-
-  auto* storage = m_registry.storage(field.component);
-  assert(storage != nullptr);
-
-  std::unique_ptr<core::Aggregation> aggregation = descriptor.create(fieldType);
-  assert(aggregation != nullptr);
-
-  for(const core::entity entity : *storage)
-  {
-    const void* instance = storage->value(entity);
-    assert(instance != nullptr);
-
-    aggregation->add(field.read(instance));
-  }
-
-  return aggregation->result();
+  return m_registry.ctx().get<AggregateCache>().aggregate(m_registry, descriptor, field, fieldType);
 }
 
 common::Random* RuntimeContext::rng()

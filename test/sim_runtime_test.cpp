@@ -259,3 +259,67 @@ TEST(SimulationRunner, KeepsDynamicParametersWhenBehaviourSeedChanges)
   ASSERT_EQ(5u, second->adopted.size());
   EXPECT_NE(first->adopted, second->adopted);
 }
+
+// функция и распределение вычисляются при сборке статического параметра.
+TEST(SimulationRunner, EvaluatesCallsInStaticParameters)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["p"] = std::string{"abs(normal(-0.3, 0.0))"};
+  config.agents.count = 3;
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [](const abm::components::BassParams& params)
+    {
+      EXPECT_DOUBLE_EQ(0.3, params.p);
+    });
+}
+
+// агрегат в dynamic-параметре видит всех агентов: q равен доле принявших.
+TEST(SimulationRunner, EvaluatesAggregatesInDynamicExpressions)
+{
+  abm::core::DescriptorRegistry descriptors;
+  abm::registerAll(descriptors);
+
+  abm::config::SimulationConfig config = bassConfig();
+  config.model.params["p"] = 1.0;
+  config.model.params["q"] = dynamicParam("mean(adopted)");
+  config.agents.count = 4;
+  config.time.steps = 2;
+  config.metrics.push_back(abm::config::Metric{.name = "fraction", .type = "mean", .param = "adopted"});
+
+  abm::plan::Planner planner;
+  const abm::plan::PlanResult result = planner.build(config, descriptors);
+
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  abm::sim::Simulation simulation = abm::sim::SimulationBuilder{}.build(*result.plan);
+  abm::sim::Runner runner;
+  runner.run(simulation);
+
+  double q = 0.0;
+
+  simulation.registry().view<abm::components::BassParams>().each(
+    [&](const abm::components::BassParams& params)
+    {
+      q = params.q;
+    });
+
+  EXPECT_DOUBLE_EQ(1.0, q);
+
+  const auto& records = simulation.registry().ctx().get<abm::systems::MetricsCollector>().records();
+
+  ASSERT_EQ(2u, records.size());
+  EXPECT_DOUBLE_EQ(std::get<double>(records.back().value), q);
+}

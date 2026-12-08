@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/Random.h"
+#include "expr/AggregateCache.h"
 #include "expr/RuntimeContext.h"
 #include "systems/DynamicParamsSystem.h"
 #include "systems/MetricsCollector.h"
@@ -82,6 +83,7 @@ Simulation SimulationBuilder::build(const abm::plan::SimulationPlan& plan) const
   abm::core::registry registry;
   abm::common::seedRandomStreams(registry, plan.seed, plan.streamSeeds);
   registry.ctx().emplace<abm::systems::MetricsCollector>();
+  registry.ctx().emplace<abm::expr::AggregateCache>();
 
   // TODO(ABM_21): применить группы из плана в построении симуляции
   std::vector<abm::core::entity> agents;
