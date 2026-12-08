@@ -437,6 +437,12 @@ Planner::compileNode(const abm::expr::Expression::Node& node, const abm::core::D
     return compiled;
   }
 
+  if(function != nullptr && distribution != nullptr)
+  {
+    addError(label, "имя \"" + node.name + "\" объявлено и функцией, и распределением");
+    return nullptr;
+  }
+
   if(function != nullptr && function->arity == node.args.size())
   {
     if(!compileArguments(*compiled))

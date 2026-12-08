@@ -82,6 +82,8 @@ struct FunctionDescriptor
 }; // struct FunctionDescriptor
 
 /// Дескриптор распределения выражения.
+/// @note Поток передаётся ссылкой на предварительно объявленный `common::Random`:
+/// ядро не зависит от заголовка `common`, поэтому include здесь не нужен.
 struct DistributionDescriptor
 {
   std::size_t arity;                                              ///< Требуемое число аргументов.

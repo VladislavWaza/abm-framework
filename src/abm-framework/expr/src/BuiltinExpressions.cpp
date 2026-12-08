@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <type_traits>
 #include <variant>
@@ -15,6 +16,9 @@ namespace abm::expr
 
 namespace
 {
+
+/// Значение, которым помечаются недопустимые параметры распределения.
+constexpr double INVALID_PARAMETER = std::numeric_limits<double>::quiet_NaN();
 
 /// Модуль значения с сохранением его типа.
 /// @param arguments Аргументы функции.
@@ -77,13 +81,16 @@ core::Value maximum(const core::FunctionArguments arguments)
 /// Выборка из равномерного распределения на [from, to).
 /// @param arguments Границы интервала.
 /// @param random Поток случайных чисел.
-/// @return Выборка.
+/// @return Выборка; NaN при from > to.
 core::Value uniformSample(const core::FunctionArguments arguments, common::Random& random)
 {
+  assert(arguments.size() == 2u);
+
   const double from = core::toReal(arguments[0]);
   const double to = core::toReal(arguments[1]);
 
-  assert(from <= to);
+  if(!(from <= to))
+    return INVALID_PARAMETER;
 
   return from + (to - from) * random.uniform();
 }
@@ -91,13 +98,19 @@ core::Value uniformSample(const core::FunctionArguments arguments, common::Rando
 /// Выборка из нормального распределения методом Бокса — Мюллера.
 /// @param arguments Математическое ожидание и стандартное отклонение.
 /// @param random Поток случайных чисел.
-/// @return Выборка.
+/// @return Выборка; NaN при недопустимых параметрах.
 core::Value normalSample(const core::FunctionArguments arguments, common::Random& random)
 {
+  assert(arguments.size() == 2u);
+
   const double mean = core::toReal(arguments[0]);
   const double deviation = core::toReal(arguments[1]);
 
-  assert(deviation >= 0.0);
+  if(!std::isfinite(mean) || !(deviation >= 0.0) || !std::isfinite(deviation))
+    return INVALID_PARAMETER;
+
+  if(deviation == 0.0)
+    return mean;
 
   const double first = 1.0 - random.uniform();
   const double second = random.uniform();
@@ -109,21 +122,29 @@ core::Value normalSample(const core::FunctionArguments arguments, common::Random
 /// Выборка из логнормального распределения.
 /// @param arguments Параметры нормального распределения для логарифма.
 /// @param random Поток случайных чисел.
-/// @return Выборка.
+/// @return Выборка; NaN при недопустимых параметрах.
 core::Value lognormalSample(const core::FunctionArguments arguments, common::Random& random)
 {
-  return std::exp(std::get<double>(normalSample(arguments, random)));
+  const core::Value normal = normalSample(arguments, random);
+
+  if(std::isnan(std::get<double>(normal)))
+    return INVALID_PARAMETER;
+
+  return std::exp(std::get<double>(normal));
 }
 
 /// Выборка из экспоненциального распределения.
 /// @param arguments Интенсивность lambda.
 /// @param random Поток случайных чисел.
-/// @return Выборка.
+/// @return Выборка; NaN при недопустимой интенсивности.
 core::Value exponentialSample(const core::FunctionArguments arguments, common::Random& random)
 {
+  assert(arguments.size() == 1u);
+
   const double rate = core::toReal(arguments[0]);
 
-  assert(rate > 0.0);
+  if(!(rate > 0.0) || !std::isfinite(rate))
+    return INVALID_PARAMETER;
 
   return -std::log(1.0 - random.uniform()) / rate;
 }
@@ -131,14 +152,16 @@ core::Value exponentialSample(const core::FunctionArguments arguments, common::R
 /// Выборка из бета-распределения алгоритмом Джонка.
 /// @param arguments Параметры alpha и beta.
 /// @param random Поток случайных чисел.
-/// @return Выборка.
+/// @return Выборка из (0, 1); NaN при недопустимых параметрах.
 core::Value betaSample(const core::FunctionArguments arguments, common::Random& random)
 {
+  assert(arguments.size() == 2u);
+
   const double alpha = core::toReal(arguments[0]);
   const double beta = core::toReal(arguments[1]);
 
-  assert(alpha > 0.0);
-  assert(beta > 0.0);
+  if(!(alpha > 0.0) || !(beta > 0.0) || !std::isfinite(alpha) || !std::isfinite(beta))
+    return INVALID_PARAMETER;
 
   while(true)
   {

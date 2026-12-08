@@ -5,6 +5,7 @@
 #include <memory>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "common/Random.h"
 #include "core/Value.h"
@@ -16,8 +17,8 @@ namespace abm::expr
 namespace
 {
 
-/// Сколько аргументов встроенного механизма поддерживается без аллокации.
-constexpr std::size_t MAX_CALL_ARGS = 8;
+/// Сколько аргументов вызова кладётся на стек без аллокации.
+constexpr std::size_t SMALL_CALL_ARGS = 8;
 
 /// Вычислить бинарную операцию в типе T.
 /// @param op Оператор; деление приходит только для дробного типа.
@@ -99,14 +100,22 @@ core::Value evaluateNode(const Expression::Node& node, EvalContext& context)
     case Expression::Node::Type::Function:
     case Expression::Node::Type::Distribution:
     {
-      assert(node.args.size() <= MAX_CALL_ARGS);
+      const std::size_t count = node.args.size();
 
-      std::array<core::Value, MAX_CALL_ARGS> arguments{};
+      std::array<core::Value, SMALL_CALL_ARGS> small{};
+      std::vector<core::Value> large;
+      core::Value* slots = small.data();
 
-      for(std::size_t index = 0; index < node.args.size(); ++index)
-        arguments[index] = evaluateNode(*node.args[index], context);
+      if(count > SMALL_CALL_ARGS)
+      {
+        large.resize(count);
+        slots = large.data();
+      }
 
-      const core::FunctionArguments view{arguments.data(), node.args.size()};
+      for(std::size_t index = 0; index < count; ++index)
+        slots[index] = evaluateNode(*node.args[index], context);
+
+      const core::FunctionArguments view{slots, count};
 
       if(node.type == Expression::Node::Type::Function)
         return std::get<core::FunctionDescriptor>(node.call).apply(view);
@@ -173,6 +182,32 @@ unsigned nodeFlags(const Expression::Node& node)
   return flags;
 }
 
+/// Проверить, что узел скомпилирован и несёт payload своего вида.
+/// @param node Корень поддерева.
+void assertNodeIsCompiled(const Expression::Node& node)
+{
+  switch(node.type)
+  {
+    case Expression::Node::Type::Call:
+      assert(false);
+      break;
+    case Expression::Node::Type::Function:
+      assert(std::holds_alternative<core::FunctionDescriptor>(node.call));
+      break;
+    case Expression::Node::Type::Distribution:
+      assert(std::holds_alternative<core::DistributionDescriptor>(node.call));
+      break;
+    case Expression::Node::Type::Aggregate:
+      assert(std::holds_alternative<Expression::Node::AggregateCall>(node.call));
+      break;
+    default:
+      break;
+  }
+
+  for(const std::shared_ptr<const Expression::Node>& arg : node.args)
+    assertNodeIsCompiled(*arg);
+}
+
 /// Контекст, запрещающий всё, что зависит от прогона.
 class ConstantContext final : public EvalContext
 {
@@ -228,6 +263,9 @@ std::shared_ptr<const Expression> Expression::literal(core::Value value)
 
 std::shared_ptr<const Expression> Expression::fromNode(std::shared_ptr<const Node> root)
 {
+  if(root)
+    assertNodeIsCompiled(*root);
+
   return std::shared_ptr<const Expression>{new Expression{std::move(root)}};
 }
 

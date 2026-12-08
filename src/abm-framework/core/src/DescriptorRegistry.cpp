@@ -1,6 +1,7 @@
 #include "core/DescriptorRegistry.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -295,6 +296,7 @@ const AggregationDescriptor* DescriptorRegistry::getAggregationDescriptor(const 
 
 void DescriptorRegistry::registerFunctionDescriptor(std::string name, FunctionDescriptor descriptor)
 {
+  assert(m_distributions.find(name) == m_distributions.end());
   m_functions.insert_or_assign(std::move(name), std::move(descriptor));
 }
 
@@ -307,6 +309,7 @@ const FunctionDescriptor* DescriptorRegistry::getFunctionDescriptor(const std::s
 
 void DescriptorRegistry::registerDistributionDescriptor(std::string name, DistributionDescriptor descriptor)
 {
+  assert(m_functions.find(name) == m_functions.end());
   m_distributions.insert_or_assign(std::move(name), std::move(descriptor));
 }
 

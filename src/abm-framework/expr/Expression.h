@@ -4,6 +4,11 @@
 
 #include "expr/EvalContext.h"
 
+namespace abm::plan
+{
+class Planner;
+} // namespace abm::plan
+
 namespace abm::expr
 {
 
@@ -44,13 +49,14 @@ public:
   /// @return Выражение, не зависящее от контекста.
   [[nodiscard]] static std::shared_ptr<const Expression> literal(core::Value value);
 
-  /// Построить выражение из готового дерева узлов.
-  /// @param root Корень дерева с разрешёнными вызовами.
-  /// @return Выражение над этим деревом.
-  [[nodiscard]] static std::shared_ptr<const Expression> fromNode(std::shared_ptr<const Node> root);
-
 private:
   explicit Expression(std::shared_ptr<const Node> root);
+
+  /// Построить выражение из дерева с разрешёнными вызовами.
+  /// @param root Корень скомпилированного дерева.
+  /// @return Выражение над этим деревом.
+  /// @note Вызовы по имени должны быть уже заменены на узлы Function/Distribution/Aggregate.
+  [[nodiscard]] static std::shared_ptr<const Expression> fromNode(std::shared_ptr<const Node> root);
 
   std::shared_ptr<const Node> m_root;
   bool m_usesFields{false};
@@ -58,6 +64,7 @@ private:
   bool m_usesCalls{false};
 
   friend class ExpressionParser;
+  friend class abm::plan::Planner;
 }; // class Expression
 
 } // namespace abm::expr
