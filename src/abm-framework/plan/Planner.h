@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "core/DescriptorRegistry.h"
 #include "core/Descriptors.h"
 #include "core/Reflection.h"
+#include "expr/ExpressionNode.h"
 #include "plan/SimulationPlan.h"
 
 namespace abm::plan
@@ -78,11 +80,13 @@ private:
   /// @param source Значение параметра из конфига.
   /// @param label Сущность, к которой относится сообщение.
   /// @param components Компоненты модели — область видимости полей выражения.
+  /// @param descriptors Реестр механизмов выражений.
   /// @return Биндинг или nullopt при ошибке (сообщение добавлено).
   std::optional<Binding>
   makeBinding(const abm::core::FieldReference& field, const entt::meta_type& fieldType,
               const abm::config::Value& source, std::string_view label,
-              const std::vector<abm::core::ComponentDescriptor>& components);
+              const std::vector<abm::core::ComponentDescriptor>& components,
+              const abm::core::DescriptorRegistry& descriptors);
 
   /// Вычислить static-биндинг и заменить выражение литералом.
   /// @param binding Биндинг в режиме Static.
@@ -109,9 +113,21 @@ private:
   /// @param key Имя параметра из конфига.
   /// @param value Значение параметра.
   /// @param components Компоненты модели — область видимости ключа.
+  /// @param descriptors Реестр механизмов выражений.
   /// @return Биндинг или nullopt, если ключ не разрешился (сообщение добавлено).
   std::optional<Binding> resolveBinding(std::string_view key, const abm::config::Value& value,
-                                        const std::vector<abm::core::ComponentDescriptor>& components);
+                                        const std::vector<abm::core::ComponentDescriptor>& components,
+                                        const abm::core::DescriptorRegistry& descriptors);
+
+  /// Заменить синтаксическое дерево деревом с разрешёнными вызовами.
+  /// @param node Узел синтаксического дерева.
+  /// @param descriptors Реестр механизмов выражений.
+  /// @param components Компоненты модели — область видимости полей.
+  /// @param label Сущность, к которой относится сообщение.
+  /// @return Разрешённый узел или nullptr при ошибке (сообщение добавлено).
+  std::shared_ptr<const abm::expr::Expression::Node>
+  compileNode(const abm::expr::Expression::Node& node, const abm::core::DescriptorRegistry& descriptors,
+              const std::vector<abm::core::ComponentDescriptor>& components, std::string_view label);
 
   /// Разрешить метрику в поле компонента модели.
   /// @param metric Метрика из конфига.

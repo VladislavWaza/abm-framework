@@ -24,21 +24,30 @@ public:
   [[nodiscard]] core::Value evaluate() const;
 
   /// Вычислить выражение.
-  /// @param context Контекст вычисления.
+  /// @param context Контекст вычисления; распределения используют его поток.
   /// @return Значение выражения.
-  [[nodiscard]] core::Value evaluate(const EvalContext& context) const;
+  [[nodiscard]] core::Value evaluate(EvalContext& context) const;
 
   /// Использует ли выражение поля агента.
   [[nodiscard]] bool usesFields() const;
   /// Использует ли выражение номер шага.
   [[nodiscard]] bool usesStep() const;
-  /// Содержит ли выражение вызов функции.
+  /// Содержит ли выражение вызов функции, распределения или агрегации.
   [[nodiscard]] bool usesCalls() const;
+
+  /// Корень синтаксического дерева.
+  /// @return Дерево, по которому построено выражение.
+  [[nodiscard]] const Node& root() const;
 
   /// Создать выражение-константу.
   /// @param value Значение константы.
   /// @return Выражение, не зависящее от контекста.
   [[nodiscard]] static std::shared_ptr<const Expression> literal(core::Value value);
+
+  /// Построить выражение из готового дерева узлов.
+  /// @param root Корень дерева с разрешёнными вызовами.
+  /// @return Выражение над этим деревом.
+  [[nodiscard]] static std::shared_ptr<const Expression> fromNode(std::shared_ptr<const Node> root);
 
 private:
   explicit Expression(std::shared_ptr<const Node> root);

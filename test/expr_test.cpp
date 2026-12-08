@@ -30,6 +30,17 @@ public:
   {
     return stepValue;
   }
+
+  abm::core::Value aggregate(const abm::core::AggregationDescriptor&, const abm::core::FieldReference&,
+                             const entt::meta_type&) const override
+  {
+    return abm::core::Value{0.0};
+  }
+
+  abm::common::Random* rng() override
+  {
+    return nullptr;
+  }
 }; // class FakeContext
 
 /// Разобрать выражение без полей.
@@ -46,7 +57,10 @@ TEST(Expr, EvaluatesArithmeticWithPrecedence)
   const abm::expr::ParseResult parsed = parseWithoutFields("1 + 2 * 3");
 
   ASSERT_TRUE(parsed.expression);
-  EXPECT_EQ(std::int64_t{7}, std::get<std::int64_t>(parsed.expression->evaluate(FakeContext{})));
+
+  FakeContext context;
+
+  EXPECT_EQ(std::int64_t{7}, std::get<std::int64_t>(parsed.expression->evaluate(context)));
 }
 
 // скобки, унарный минус, деление на ноль, экспонента и логические литералы.
@@ -72,9 +86,10 @@ TEST(Expr, EvaluatesParenthesesUnaryAndLiterals)
   for(const Case& item : cases)
   {
     const abm::expr::ParseResult parsed = parseWithoutFields(item.text);
+    FakeContext context;
 
     ASSERT_TRUE(parsed.expression) << item.text;
-    EXPECT_EQ(item.expected, parsed.expression->evaluate(FakeContext{})) << item.text;
+    EXPECT_EQ(item.expected, parsed.expression->evaluate(context)) << item.text;
   }
 }
 

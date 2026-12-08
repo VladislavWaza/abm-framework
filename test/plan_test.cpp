@@ -206,9 +206,21 @@ abm::core::Value bindingValue(const abm::plan::Binding& binding)
     {
       return 0;
     }
+
+    abm::core::Value aggregate(const abm::core::AggregationDescriptor&, const abm::core::FieldReference&,
+                               const entt::meta_type&) const override
+    {
+      return abm::core::Value{0.0};
+    }
+
+    abm::common::Random* rng() override
+    {
+      return nullptr;
+    }
   }; // struct Context
 
-  return binding.expression->evaluate(Context{});
+  Context context;
+  return binding.expression->evaluate(context);
 }
 
 /// Найти метрик-биндинг по имени колонки.
@@ -455,16 +467,48 @@ TEST_F(PlanTest, RejectsUnknownParamMode)
   EXPECT_TRUE(hasError(result, "параметр \"p\".mode"));
 }
 
-// вызовы функций в ABM-14 ещё не поддерживаются.
-TEST_F(PlanTest, RejectsFunctionCall)
+// агрегация по полю статического значения принимается в dynamic-выражении.
+TEST_F(PlanTest, AcceptsAggregateCall)
 {
   abm::config::SimulationConfig config = configFor("bass");
   config.model.params["p"] = paramSpec("mean(adopted)", "dynamic");
 
   const abm::plan::PlanResult result = build(config);
 
-  EXPECT_FALSE(result.plan.has_value());
-  EXPECT_TRUE(hasError(result, "параметр \"p\""));
+  ASSERT_FALSE(result.hasErrors());
+  ASSERT_TRUE(result.plan.has_value());
+
+  const abm::plan::Binding* binding = bindingFor(*result.plan, "p");
+  ASSERT_NE(nullptr, binding);
+  EXPECT_TRUE(binding->expression->usesCalls());
+}
+
+// ошибки вызова: неизвестное имя, неверное число аргументов, агрегат без поля.
+TEST_F(PlanTest, RejectsBadCalls)
+{
+  abm::config::SimulationConfig unknown = configFor("bass");
+  unknown.model.params["p"] = paramSpec("nonsense(adopted)", "dynamic");
+
+  const abm::plan::PlanResult unknownResult = build(unknown);
+
+  EXPECT_FALSE(unknownResult.plan.has_value());
+  EXPECT_TRUE(hasError(unknownResult, "параметр \"p\""));
+
+  abm::config::SimulationConfig arity = configFor("bass");
+  arity.model.params["p"] = paramSpec("normal(1)", "dynamic");
+
+  const abm::plan::PlanResult arityResult = build(arity);
+
+  EXPECT_FALSE(arityResult.plan.has_value());
+  EXPECT_TRUE(hasError(arityResult, "параметр \"p\""));
+
+  abm::config::SimulationConfig aggregate = configFor("bass");
+  aggregate.model.params["p"] = paramSpec("mean(1)", "dynamic");
+
+  const abm::plan::PlanResult aggregateResult = build(aggregate);
+
+  EXPECT_FALSE(aggregateResult.plan.has_value());
+  EXPECT_TRUE(hasError(aggregateResult, "параметр \"p\""));
 }
 
 // выражение не читает поле, у которого есть только право записи.

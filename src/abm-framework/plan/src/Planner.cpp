@@ -255,7 +255,8 @@ Planner::resolveWritableField(const std::string_view key, const std::string_view
 std::optional<Binding>
 Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_type& fieldType,
                      const abm::config::Value& source, const std::string_view label,
-                     const std::vector<abm::core::ComponentDescriptor>& components)
+                     const std::vector<abm::core::ComponentDescriptor>& components,
+                     const abm::core::DescriptorRegistry& descriptors)
 {
   const std::optional<ParsedParam> spec = parseParamSpec(source, label);
 
@@ -281,7 +282,13 @@ Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_ty
       return std::nullopt;
     }
 
-    expression = parsed.expression;
+    const std::shared_ptr<const abm::expr::Expression::Node> root =
+      compileNode(parsed.expression->root(), descriptors, components, label);
+
+    if(!root)
+      return std::nullopt;
+
+    expression = abm::expr::Expression::fromNode(root);
   }
   else
   {
@@ -301,13 +308,103 @@ Planner::makeBinding(const abm::core::FieldReference& field, const entt::meta_ty
     expression = abm::expr::Expression::literal(converted);
   }
 
-  if(expression->usesCalls())
+  return Binding{field, expression, spec->mode};
+}
+
+std::shared_ptr<const abm::expr::Expression::Node>
+Planner::compileNode(const abm::expr::Expression::Node& node, const abm::core::DescriptorRegistry& descriptors,
+                     const std::vector<abm::core::ComponentDescriptor>& components, const std::string_view label)
+{
+  using Node = abm::expr::Expression::Node;
+
+  auto compiled = std::make_shared<Node>();
+  compiled->type = node.type;
+  compiled->literal = node.literal;
+  compiled->field = node.field;
+  compiled->op = node.op;
+
+  const auto compileArguments = [&](Node& target)
   {
-    addError(label, "функции пока не поддерживаются");
-    return std::nullopt;
+    for(const std::shared_ptr<const Node>& argument : node.args)
+    {
+      std::shared_ptr<const Node> child = compileNode(*argument, descriptors, components, label);
+
+      if(!child)
+        return false;
+
+      target.args.push_back(std::move(child));
+    }
+
+    return true;
+  };
+
+  if(node.type != Node::Type::Call)
+    return compileArguments(*compiled) ? compiled : nullptr;
+
+  const abm::core::AggregationDescriptor* aggregate = descriptors.getAggregationDescriptor(node.name);
+  const abm::core::FunctionDescriptor* function = descriptors.getFunctionDescriptor(node.name);
+  const abm::core::DistributionDescriptor* distribution = descriptors.getDistributionDescriptor(node.name);
+
+  const bool singleField = node.args.size() == 1u && node.args.front()->type == Node::Type::Field;
+
+  if(aggregate != nullptr && singleField)
+  {
+    const abm::core::FieldReference& field = node.args.front()->field;
+
+    if(field.read == nullptr)
+    {
+      addError(label, "поле агрегации не читается");
+      return nullptr;
+    }
+
+    const entt::meta_data data = entt::resolve(field.component).data(field.field);
+
+    compiled->type = Node::Type::Aggregate;
+    compiled->call = Node::AggregateCall{*aggregate, field, data.type()};
+    return compiled;
   }
 
-  return Binding{field, expression, spec->mode};
+  if(function != nullptr && function->arity == node.args.size())
+  {
+    if(!compileArguments(*compiled))
+      return nullptr;
+
+    compiled->type = Node::Type::Function;
+    compiled->call = *function;
+    return compiled;
+  }
+
+  if(distribution != nullptr && distribution->arity == node.args.size())
+  {
+    if(!compileArguments(*compiled))
+      return nullptr;
+
+    compiled->type = Node::Type::Distribution;
+    compiled->call = *distribution;
+    return compiled;
+  }
+
+  if(aggregate != nullptr)
+  {
+    addError(label, "агрегация \"" + node.name + "\" ожидает одно поле");
+    return nullptr;
+  }
+
+  if(function != nullptr)
+  {
+    addError(label, "функция \"" + node.name + "\" ожидает " + std::to_string(function->arity) + " аргументов");
+    return nullptr;
+  }
+
+  if(distribution != nullptr)
+  {
+    addError(label,
+             "распределение \"" + node.name + "\" ожидает " + std::to_string(distribution->arity) + " аргументов");
+    return nullptr;
+  }
+
+  addError(label, "неизвестная функция или распределение: " + node.name);
+  return nullptr;
 }
 
 std::optional<Binding>
@@ -319,6 +416,9 @@ Planner::evaluateStaticBinding(Binding binding, const entt::meta_type& fieldType
     return std::nullopt;
   }
 
+  if(binding.expression->usesCalls())
+    return binding;
+
   abm::core::Value converted;
 
   if(!convertToField(binding.expression->evaluate(), label, fieldType, converted))
@@ -329,7 +429,8 @@ Planner::evaluateStaticBinding(Binding binding, const entt::meta_type& fieldType
 }
 
 std::optional<Binding> Planner::resolveBinding(const std::string_view key, const abm::config::Value& value,
-                                               const std::vector<abm::core::ComponentDescriptor>& components)
+                                               const std::vector<abm::core::ComponentDescriptor>& components,
+                                               const abm::core::DescriptorRegistry& descriptors)
 {
   const std::string label = "параметр \"" + std::string{key} + "\"";
 
@@ -340,7 +441,7 @@ std::optional<Binding> Planner::resolveBinding(const std::string_view key, const
 
   const entt::meta_type fieldType = entt::resolve(target->component).data(target->field).type();
 
-  std::optional<Binding> binding = makeBinding(*target, fieldType, value, label, components);
+  std::optional<Binding> binding = makeBinding(*target, fieldType, value, label, components, descriptors);
 
   if(!binding)
     return std::nullopt;
@@ -470,7 +571,7 @@ void Planner::applyModelToPlan(const abm::config::SimulationConfig& config, cons
 
   for(const auto& [key, value] : config.model.params)
   {
-    if(std::optional<Binding> binding = resolveBinding(key, value, model.components); binding)
+    if(std::optional<Binding> binding = resolveBinding(key, value, model.components, descriptorsRegistry); binding)
       plan.bindings.push_back(std::move(*binding));
   }
 

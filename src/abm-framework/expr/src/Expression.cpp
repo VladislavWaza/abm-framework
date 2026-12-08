@@ -1,10 +1,12 @@
 #include "expr/Expression.h"
 
+#include <array>
 #include <cassert>
 #include <memory>
 #include <type_traits>
 #include <utility>
 
+#include "common/Random.h"
 #include "core/Value.h"
 #include "expr/ExpressionNode.h"
 
@@ -13,6 +15,9 @@ namespace abm::expr
 
 namespace
 {
+
+/// Сколько аргументов встроенного механизма поддерживается без аллокации.
+constexpr std::size_t MAX_CALL_ARGS = 8;
 
 /// Вычислить бинарную операцию в типе T.
 /// @param op Оператор; деление приходит только для дробного типа.
@@ -69,7 +74,7 @@ core::Value negated(const core::Value& value)
 /// @param node Узел AST.
 /// @param context Контекст.
 /// @return Значение узла.
-core::Value evaluateNode(const Expression::Node& node, const EvalContext& context)
+core::Value evaluateNode(const Expression::Node& node, EvalContext& context)
 {
   switch(node.type)
   {
@@ -90,6 +95,33 @@ core::Value evaluateNode(const Expression::Node& node, const EvalContext& contex
 
     case Expression::Node::Type::Binary:
       return binary(node.op, evaluateNode(*node.args[0], context), evaluateNode(*node.args[1], context));
+
+    case Expression::Node::Type::Function:
+    case Expression::Node::Type::Distribution:
+    {
+      assert(node.args.size() <= MAX_CALL_ARGS);
+
+      std::array<core::Value, MAX_CALL_ARGS> arguments{};
+
+      for(std::size_t index = 0; index < node.args.size(); ++index)
+        arguments[index] = evaluateNode(*node.args[index], context);
+
+      const core::FunctionArguments view{arguments.data(), node.args.size()};
+
+      if(node.type == Expression::Node::Type::Function)
+        return std::get<core::FunctionDescriptor>(node.call).apply(view);
+
+      abm::common::Random* random = context.rng();
+      assert(random != nullptr);
+
+      return std::get<core::DistributionDescriptor>(node.call).sample(view, *random);
+    }
+
+    case Expression::Node::Type::Aggregate:
+    {
+      const auto& aggregate = std::get<Expression::Node::AggregateCall>(node.call);
+      return context.aggregate(aggregate.descriptor, aggregate.field, aggregate.fieldType);
+    }
 
     case Expression::Node::Type::Call:
       assert(false);
@@ -120,10 +152,15 @@ unsigned nodeFlags(const Expression::Node& node)
     case Expression::Node::Type::Field:
       flags |= UsesField;
       break;
+    case Expression::Node::Type::Aggregate:
+      flags |= UsesField | UsesCall;
+      break;
     case Expression::Node::Type::Step:
       flags |= UsesStep;
       break;
     case Expression::Node::Type::Call:
+    case Expression::Node::Type::Function:
+    case Expression::Node::Type::Distribution:
       flags |= UsesCall;
       break;
     default:
@@ -136,7 +173,7 @@ unsigned nodeFlags(const Expression::Node& node)
   return flags;
 }
 
-/// Контекст, запрещающий чтение полей и step.
+/// Контекст, запрещающий всё, что зависит от прогона.
 class ConstantContext final : public EvalContext
 {
 public:
@@ -150,6 +187,19 @@ public:
   {
     assert(false);
     return 0;
+  }
+
+  core::Value aggregate(const core::AggregationDescriptor&, const core::FieldReference&,
+                        const entt::meta_type&) const override
+  {
+    assert(false);
+    return 0.0;
+  }
+
+  abm::common::Random* rng() override
+  {
+    assert(false);
+    return nullptr;
   }
 }; // class ConstantContext
 
@@ -173,7 +223,12 @@ std::shared_ptr<const Expression> Expression::literal(core::Value value)
   node->type = Node::Type::Literal;
   node->literal = std::move(value);
 
-  return std::shared_ptr<const Expression>{new Expression{std::move(node)}};
+  return fromNode(std::move(node));
+}
+
+std::shared_ptr<const Expression> Expression::fromNode(std::shared_ptr<const Node> root)
+{
+  return std::shared_ptr<const Expression>{new Expression{std::move(root)}};
 }
 
 core::Value Expression::evaluate() const
@@ -181,10 +236,11 @@ core::Value Expression::evaluate() const
   assert(m_root != nullptr);
   assert(!m_usesFields && !m_usesStep && !m_usesCalls);
 
-  return evaluateNode(*m_root, ConstantContext{});
+  ConstantContext context;
+  return evaluateNode(*m_root, context);
 }
 
-core::Value Expression::evaluate(const EvalContext& context) const
+core::Value Expression::evaluate(EvalContext& context) const
 {
   assert(m_root != nullptr);
   return evaluateNode(*m_root, context);
@@ -203,6 +259,12 @@ bool Expression::usesStep() const
 bool Expression::usesCalls() const
 {
   return m_usesCalls;
+}
+
+const Expression::Node& Expression::root() const
+{
+  assert(m_root != nullptr);
+  return *m_root;
 }
 
 } // namespace abm::expr

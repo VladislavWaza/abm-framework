@@ -37,7 +37,8 @@ void applyStaticBindings(abm::core::registry& registry, const abm::plan::Simulat
 
     for(const abm::core::entity agent : agents)
     {
-      const abm::expr::RuntimeContext context{registry, agent};
+      abm::expr::RuntimeContext context{
+        registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::StaticParameters)};
       const abm::core::Value value = binding.expression->evaluate(context);
 
       void* instance = storage->value(agent);

@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/Random.h"
 #include "expr/RuntimeContext.h"
 
 namespace abm::systems
@@ -35,7 +36,8 @@ void DynamicParamsSystem::run(abm::core::registry& registry)
 
   for(const abm::core::entity agent : *storages.front())
   {
-    const abm::expr::RuntimeContext context{registry, agent};
+    abm::expr::RuntimeContext context{
+      registry, agent, abm::common::randomOf(registry, abm::common::RandomStream::DynamicParameters)};
 
     m_values.clear();
 
