@@ -60,7 +60,10 @@ output:
 - числа (`0.03`, `1e-3`), `true`/`false`, `+ - * /`, скобки;
 - `step` — номер текущего шага (в `update` и метриках);
 - имена полей агента: `p`, `q`, `adopted` и т.п.;
-- функции `abs`, `min(a, b)`, `max(a, b)`;
+- функции `abs`, `min(a, b)`, `max(a, b)`, `pow(x, y)`, `sqrt(x)`, `ln(x)`, `log(x, base)`,
+  `log10(x)`, `log2(x)`, `sin(x)`, `cos(x)`, `exp(x)`, `logistic(x)`, `clamp(x, lo, hi)`,
+  `round(x, digits)`, `floor(x, digits)`, `ceil(x, digits)`; `digits` — число десятичных знаков,
+  отрицательное значение округляет до десятков и сотен;
 - распределения `uniform(a, b)`, `normal(mean, deviation)`, `lognormal(mean, deviation)`,
   `exponential(rate)`, `beta(alpha, beta)`; недопустимые параметры дают `nan`;
 - агрегаты по полю всех агентов: `count(field)`, `sum(field)`, `mean(field)`, `min(field)`,

@@ -127,7 +127,11 @@ TEST(DescriptorRegistry, RegistersExpressionMechanisms)
   }
 
   EXPECT_EQ(nullptr, registry.getDistributionDescriptor("poisson"));
-  EXPECT_EQ(nullptr, registry.getFunctionDescriptor("sqrt"));
+
+  const abm::core::FunctionDescriptor* squareRoot = registry.getFunctionDescriptor("sqrt");
+  ASSERT_NE(nullptr, squareRoot);
+  EXPECT_EQ(1u, squareRoot->arity);
+  EXPECT_EQ(nullptr, registry.getFunctionDescriptor("unknownFunction"));
 }
 
 // встроенные функции считают в типе аргументов.
